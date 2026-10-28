@@ -62,6 +62,10 @@ feedwatch poll
 # Re-query stored history at any time, with filters.
 feedwatch items --feed godev --since 7d --limit 50
 
+# Everything that arrived in the last day, including items with no
+# publication date: window on the fetch time, which is never null.
+feedwatch items --since 24h --time-field fetched
+
 # List subscriptions and their health.
 feedwatch list
 ```

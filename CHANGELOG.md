@@ -11,6 +11,11 @@ releases.
 
 ### Changed
 
+- The `items` stderr info line emitted when a publication-axis `--since`/
+  `--until` window excludes undated items now carries a `hint` attribute
+  naming `--time-field fetched`, the axis on which no item is ever excluded
+  for lacking a date. The stdout envelope is unchanged.
+
 - **Breaking: the `rm` result's `removed` field is now an array of strings
   instead of a single string.** `rm` gained a bulk mode (`rm --tag ai`
   unsubscribes every feed in a lane), so one command can now remove many feeds
@@ -91,6 +96,10 @@ releases.
 
 ### Added
 
+- **`schema` flag entries now carry a `usage` string**, the same text `--help`
+  prints, so an agent reading the contract can learn what a flag governs (for
+  example, that `--time-field` is the axis for `--since`/`--until`, not a sort)
+  without parsing help output. Additive; `schema_version` stays `1`.
 - **`poll --fields` projects the reported new items to a subset of item
   fields**, with the same names and validation as `items --fields`. A scheduled
   poll's envelope carries the full `content_html` and `content_text` of every

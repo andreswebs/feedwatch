@@ -607,6 +607,9 @@ func TestItemsOmittedNoDateReported(t *testing.T) {
 	if logged["axis"] != "published" {
 		t.Errorf("log axis = %v, want published (stderr=%q)", logged["axis"], res.err)
 	}
+	if hint, _ := logged["hint"].(string); !strings.Contains(hint, "--time-field fetched") {
+		t.Errorf("log hint should name --time-field fetched, got %v (stderr=%q)", logged["hint"], res.err)
+	}
 }
 
 // TestItemsOmittedNoDateAbsentWhenNoneDropped covers that omitted_no_date is

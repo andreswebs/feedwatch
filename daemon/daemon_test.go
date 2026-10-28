@@ -254,7 +254,9 @@ func TestSchedulerPublishesOneEventPerTick(t *testing.T) {
 	}
 
 	cancel()
-	<-done
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("Run after cancel = %v, want context.Canceled", err)
+	}
 }
 
 func TestSchedulerRunReturnsContextErrorAndClosesEvents(t *testing.T) {
@@ -469,5 +471,7 @@ func TestSchedulerRunTwiceReportsAlreadyRunning(t *testing.T) {
 	}
 
 	cancel()
-	<-first
+	if err := <-first; !errors.Is(err, context.Canceled) {
+		t.Errorf("Run after cancel = %v, want context.Canceled", err)
+	}
 }

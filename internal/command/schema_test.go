@@ -251,6 +251,36 @@ func TestSchemaFlagTypes(t *testing.T) {
 	}
 }
 
+// TestSchemaFlagUsage covers that each flag entry carries the same usage text
+// --help prints, so an agent reading schema learns what a flag governs; a flag
+// with no usage omits the key.
+func TestSchemaFlagUsage(t *testing.T) {
+	items := decodeCommandSchema(t, runCLI(t, "1.2.3", "feedwatch", "schema", "items").out)
+	tf, ok := findFlag(items.Flags, "time-field")
+	if !ok {
+		t.Fatalf("items schema missing --time-field")
+	}
+	if want := "axis for --since/--until: 'published' or 'fetched'"; tf.Usage != want {
+		t.Errorf("--time-field usage = %q, want %q", tf.Usage, want)
+	}
+	for _, f := range items.Flags {
+		if f.Usage == "" {
+			t.Errorf("flag %s has no usage text", f.Name)
+		}
+	}
+
+	var env struct {
+		GlobalFlags []FlagSchema `json:"global_flags"`
+	}
+	if err := json.Unmarshal([]byte(runCLI(t, "1.2.3", "feedwatch", "schema").out), &env); err != nil {
+		t.Fatalf("decode schema envelope: %v", err)
+	}
+	db, ok := findFlag(env.GlobalFlags, "db")
+	if !ok || db.Usage == "" {
+		t.Errorf("global --db = %+v, want usage text", db)
+	}
+}
+
 // TestSchemaArgs covers argument introspection: add takes a single url argument.
 func TestSchemaArgs(t *testing.T) {
 	add := decodeCommandSchema(t, runCLI(t, "1.2.3", "feedwatch", "schema", "add").out)

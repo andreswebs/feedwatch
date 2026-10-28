@@ -172,7 +172,9 @@ over unchanged, and every new item is still stored in full.
 The filter axis and the sort axis are independent: `TimeField` chooses which time
 the `Since`/`Until` window matches, `Order` chooses which time the results are
 sorted by. On the publication axis, items with a null `published_at` are excluded
-from a date window and counted in `OmittedNoDate` rather than silently dropped.
+from a date window and counted in `ItemsResult.OmittedNoDate` rather than
+silently dropped; the count survives projection (`ProjectedItemsResult` carries
+the same field) and serializes as `omitted_no_date`, omitted when zero.
 
 ### Selecting a lane
 

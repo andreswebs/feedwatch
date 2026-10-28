@@ -50,12 +50,15 @@ type ArgSchema struct {
 }
 
 // FlagSchema describes a single flag: its primary name (with leading dashes),
-// any aliases, its value type, and its compiled-in default when non-zero.
+// any aliases, its value type, its compiled-in default when non-zero, and the
+// usage text --help prints, so a consumer of the contract learns what the flag
+// governs without parsing help output.
 type FlagSchema struct {
 	Name    string   `json:"name"`
 	Aliases []string `json:"aliases,omitempty"`
 	Type    string   `json:"type"`
 	Default any      `json:"default,omitempty"`
+	Usage   string   `json:"usage,omitempty"`
 }
 
 // SchemaError describes one entry of the tool-level error inventory: a stable
@@ -264,6 +267,9 @@ func flagSchema(f cliv3.Flag) FlagSchema {
 	fs := FlagSchema{Name: "--" + names[0]}
 	for _, a := range names[1:] {
 		fs.Aliases = append(fs.Aliases, "--"+a)
+	}
+	if dg, ok := f.(cliv3.DocGenerationFlag); ok {
+		fs.Usage = dg.GetUsage()
 	}
 
 	switch v := f.(type) {

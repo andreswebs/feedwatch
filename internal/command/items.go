@@ -45,7 +45,8 @@ func (d Deps) itemsAction(ctx context.Context, cmd *cliv3.Command) error {
 
 	if res.OmittedNoDate > 0 {
 		loggerFrom(ctx).InfoContext(ctx, "excluded items with no publication date",
-			"count", res.OmittedNoDate, "axis", "published")
+			"count", res.OmittedNoDate, "axis", "published",
+			"hint", "use --time-field fetched to window on fetch time, which is never null")
 	}
 	return rendererFrom(ctx).Result(req.Envelope(res))
 }

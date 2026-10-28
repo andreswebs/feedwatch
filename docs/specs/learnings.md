@@ -3330,3 +3330,26 @@ one.
   already conforms, and a `oneOf` would add nothing a consumer can use.
 - The CLI renders `req.Envelope(res)` on both the success path and the
   mid-persist partial path, so a partial envelope is projected too.
+
+## fee-icue: undated items and the digest-safe axis
+
+- Two field reports asked for a COALESCE fallback or an `--include-undated`
+  flag. Both were served by the existing `--time-field fetched`; the gap was
+  discoverability, so the decision was docs plus a `hint` on the stderr line,
+  not a flag. The default stays as `fee-aag4` set it: a publication window
+  includes only items that declare a publication date.
+- COALESCE alone would not have closed the reported 19-of-41 gap. A
+  publication window also drops dated items that were only fetched now (new
+  subscriptions, backfills, feeds that were down). Only the fetch axis answers
+  "what newly arrived", which is why the docs now say "window a digest on the
+  fetch time" rather than describing the fallback.
+
+## fee-tndv: schema flag usage text
+
+- Every concrete `urfave/cli/v3` flag type implements `DocGenerationFlag`, so
+  `GetUsage()` fills `FlagSchema.Usage` in one place with no per-type case,
+  and the reflected flags already carry the struct-tag `usage` plus whatever
+  `withUsage` appended, so `schema` and `--help` print the same text.
+- The change is additive (`omitempty`, `schema_version` unchanged). The twelve
+  schema goldens were regenerated with `-update`; the diff was only the added
+  `usage` keys.

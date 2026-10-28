@@ -419,12 +419,15 @@ Options:
 - `--since <when>`, `--until <when>` - time bounds, RFC3339 or relative such as
   `24h` or `7d`.
 - `--time-field <published|fetched>` - which time the `--since`/`--until` window
-  filters on (default `published`). `published` filters on the publication time,
-  excluding items whose `published_at` is null (the fetch time is never
-  substituted); `fetched` filters on the always-present fetch time, which is the
-  reliable axis for "what newly arrived" when a feed omits or mis-formats
-  publication dates. Independent of `--order`: you can window on one axis and
-  sort by the other.
+  filters on (default `published`). A digest or any "what is new" query should
+  use `--time-field fetched`: it is the only axis that covers every item that
+  newly arrived, since `fetched_at` is never null, while a publication window
+  drops items whose feed declares no date and items that carry an old date but
+  were only fetched now (new subscriptions, backfills, feeds that were down).
+  `published` filters on the publication time, excluding items whose
+  `published_at` is null (the fetch time is never substituted); `fetched`
+  filters on the always-present fetch time. Independent of `--order`: you can
+  window on one axis and sort by the other.
 - `--limit <int>` - maximum items to return; `0` returns all.
 - `--offset <int>` - items to skip before returning results.
 - `--order <spec>` - sort: `published|fetched` and `asc|desc` (default
@@ -442,10 +445,22 @@ Options:
   a did-you-mean suggestion. `published_at` and `updated_at` are nullable
   (`null` when unparseable); `fetched_at` is always present.
 
+Window versus sort: `--time-field` picks which time the `--since`/`--until`
+window matches, and `--order` picks which time the results are sorted by. There
+is no separate fetch-time bound flag; `--since 24h --time-field fetched` is the
+fetch-time window, and it combines freely with a publication-time sort:
+
+```sh
+feedwatch items --since 24h --time-field fetched --order published desc
+```
+
 ```sh
 feedwatch items --feed qarss --since 7d --limit 50
 feedwatch items --contains release --order published desc
 feedwatch items --since 7d --time-field fetched --order fetched desc
+feedwatch items --since 7d --fields title 2>items.log
+# {"schema_version":1,"ok":true,"items":[{"feed_url":"http://127.0.0.1:8099/feeds/rss20.xml","title":"Dated post"}],"omitted_no_date":2}
+# items.log: {"time":"...","level":"INFO","msg":"excluded items with no publication date","count":2,"axis":"published","hint":"use --time-field fetched to window on fetch time, which is never null"}
 feedwatch items --feed qarss --fields title,link,published_at,fetched_at
 feedwatch items --tag ai --fields title
 # {"schema_version":1,"ok":true,"items":[{"feed_url":"http://127.0.0.1:8099/feeds/rss20.xml","title":"Third post"},
@@ -481,10 +496,13 @@ never fabricated. On the publication axis a null `published_at` is excluded from
 `--since`/`--until` windows (it is not coalesced to the fetch time), and it is
 ordered last under `desc` and first under `asc`. When such a window drops one or
 more dateless items, the result envelope reports the count as `omitted_no_date`
-(absent when zero) and an informational line is logged to stderr. The fetch time
-`fetched_at` is the moment feedwatch first recorded the item; it is always
-present (never null) and is the reliable freshness signal selected by
-`--time-field fetched`, which this exclusion never affects.
+(absent when zero) and an informational line is logged to stderr, with a `hint`
+naming `--time-field fetched`. The fetch time `fetched_at` is the moment
+feedwatch first recorded the item; it is always present (never null) and is the
+reliable freshness signal selected by `--time-field fetched`, which this
+exclusion never affects. Window a digest on the fetch time; window on the
+publication time only when the question is "what was published then", and
+expect undated items to be absent from the answer.
 
 ### `prune`
 
@@ -671,8 +689,9 @@ the whole tool: `tool` and `version`, a `commands` array, a tool-level
 inventory, and the inherited `global_flags`. Each entry in `errors` is a
 `{code, exit_code, hint}` triple projected from the error registry, so the
 documented error surface cannot drift from the real one. For each command, its
-arguments and flags (name, type, default), its per-command `exit_codes` map, and
-a JSON Schema for its output envelope are reported. `feedwatch schema <command>`
+arguments and flags (name, type, default, and the same `usage` text `--help`
+prints, so what a flag governs is readable from the contract), its per-command
+`exit_codes` map, and a JSON Schema for its output envelope are reported. `feedwatch schema <command>`
 narrows to that one command.
 
 ```sh
@@ -684,7 +703,7 @@ feedwatch schema
 
 feedwatch schema poll
 # {"schema_version":1,"ok":true,"command":"poll","args":[{"name":"feed","variadic":true}],
-#  "flags":[{"name":"--force","aliases":["--all"],"type":"bool"}],
+#  "flags":[{"name":"--force","aliases":["--all"],"type":"bool","usage":"poll every active feed, ignoring the schedule"}, ...],
 #  "exit_codes":{"0":"all targeted feeds succeeded", ...},
 #  "output_schema":{ ... JSON Schema ... }}
 ```
@@ -694,13 +713,19 @@ feedwatch schema poll
 feedwatch never loops on its own. Cadence is driven externally by an agent,
 cron, or a systemd timer that invokes `poll` repeatedly. Because each run is a
 one-shot whose stdout is clean JSON and whose diagnostics go to stderr, output
-appends cleanly to a JSONL log while errors collect separately.
+appends cleanly to a JSONL log while errors collect separately. Window a digest
+on the fetch time (`items --since 24h --time-field fetched`): it is the only axis
+that covers every item that newly arrived, including items whose feed declares
+no publication date and items that were backfilled with an old one.
 
 ### cron
 
 ```sh
 # crontab: poll every 30 minutes, append new items, log errors.
 */30 * * * * feedwatch poll >> "${HOME}/feed-items.jsonl" 2>> "${HOME}/feedwatch.log"
+# Same cadence, counts and titles only: the full item is still stored, and
+# the JSONL stays small when the content is read back later with `items`.
+*/30 * * * * feedwatch poll --fields title >> "${HOME}/feed-polls.jsonl" 2>> "${HOME}/feedwatch.log"
 ```
 
 ### One cron entry per lane
@@ -717,12 +742,25 @@ without splitting state.
 set -o errexit -o nounset -o pipefail
 export FEEDWATCH_DB="${FEEDWATCH_DB:-${HOME}/.local/state/feedwatch/feedwatch.db}"
 
-feedwatch poll --force --tag ai --timeout 20s --concurrency 12
+feedwatch poll --force --tag ai --timeout 20s --concurrency 12 \
+  --fields title --fields feed_url
 
-feedwatch items --tag ai --since 24h \
+feedwatch items --tag ai --since 24h --time-field fetched \
   --fields title --fields feed_url --fields link --fields summary \
   --limit 0
 ```
+
+The query windows on the fetch time so the digest covers everything the poll
+stored in the last day; a publication-time window would drop undated items
+(reported as `omitted_no_date`) and anything fetched now but published earlier.
+The default `published desc` sort still applies, which reads naturally and
+places undated items last.
+
+The poll step is projected because the `items` query that follows is the
+digest's source of content; without `--fields`, the poll envelope carries the
+full `content_html` and `content_text` of every new item (one reported daily
+run emitted 3.7 MB), all of it repeated by the query. Every item is still
+stored in full.
 
 ```sh
 # crontab: each lane on its own cadence, all against the same store.
