@@ -19,7 +19,7 @@ func (s *Store) PruneItems(ctx context.Context, p core.PrunePolicy) (int, error)
 
 	if p.KeepBefore != nil {
 		var b strings.Builder
-		b.WriteString(`UPDATE items SET tombstoned = 1, content_html = '', content_text = '', summary = ''
+		b.WriteString(`UPDATE items SET tombstoned = 1, content_html = '', content_text = '', summary = '', summary_text = ''
 			 WHERE tombstoned = 0 AND COALESCE(published_at, fetched_at) < ?`)
 		args := []any{formatTime(*p.KeepBefore)}
 		if scope != "" {
@@ -43,7 +43,7 @@ func (s *Store) PruneItems(ctx context.Context, p core.PrunePolicy) (int, error)
 		// order, so the scope's arguments appear twice too.
 		var b strings.Builder
 		var args []any
-		b.WriteString(`UPDATE items SET tombstoned = 1, content_html = '', content_text = '', summary = ''
+		b.WriteString(`UPDATE items SET tombstoned = 1, content_html = '', content_text = '', summary = '', summary_text = ''
 			 WHERE tombstoned = 0`)
 		if scope != "" {
 			b.WriteString(" AND ")

@@ -519,6 +519,7 @@ func (s *InMemoryStore) tombstoneLocked(url, key string) {
 	it.ContentHTML = ""
 	it.ContentText = ""
 	it.Summary = ""
+	it.SummaryText = ""
 	s.items[url][key] = it
 }
 
@@ -659,7 +660,7 @@ func paginate(items []core.Item, limit, offset int) []core.Item {
 // projectedFields are the agent-facing field names a query may select. Identity
 // and ordering fields are always retained regardless of projection.
 var projectedFields = map[string]bool{
-	"id": true, "title": true, "link": true, "summary": true,
+	"id": true, "title": true, "link": true, "summary": true, "summary_text": true,
 	"content_html": true, "content_text": true, "content_mime_type": true,
 	"base_url": true, "author": true, "categories": true, "enclosures": true,
 	"published_at": true, "updated_at": true, "fetched_at": true,
@@ -693,6 +694,9 @@ func project(it core.Item, fields []string) core.Item {
 	}
 	if want["summary"] {
 		out.Summary = it.Summary
+	}
+	if want["summary_text"] {
+		out.SummaryText = it.SummaryText
 	}
 	if want["content_html"] {
 		out.ContentHTML = it.ContentHTML

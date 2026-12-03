@@ -79,11 +79,11 @@ func insertItem(ctx context.Context, tx *sql.Tx, it core.Item) error {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO items (feed_url, dedup_key, guid, title, link, summary,
+		`INSERT INTO items (feed_url, dedup_key, guid, title, link, summary, summary_text,
 			content_html, content_text, content_mime_type, base_url, author,
 			categories, enclosures, published_at, updated_at, fetched_at, seen)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-		it.FeedURL, it.DedupKey, it.GUID, it.Title, it.Link, it.Summary,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+		it.FeedURL, it.DedupKey, it.GUID, it.Title, it.Link, it.Summary, it.SummaryText,
 		it.ContentHTML, it.ContentText, it.ContentMIMEType, it.BaseURL, it.Author,
 		cats, encs, formatTimePtr(it.PublishedAt), formatTimePtr(it.UpdatedAt),
 		formatTime(it.FetchedAt)); err != nil {
@@ -98,11 +98,11 @@ func refreshItem(ctx context.Context, tx *sql.Tx, it core.Item) error {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE items SET guid = ?, title = ?, link = ?, summary = ?,
+		`UPDATE items SET guid = ?, title = ?, link = ?, summary = ?, summary_text = ?,
 			content_html = ?, content_text = ?, content_mime_type = ?, base_url = ?,
 			author = ?, categories = ?, enclosures = ?, published_at = ?, updated_at = ?
 		 WHERE feed_url = ? AND dedup_key = ?`,
-		it.GUID, it.Title, it.Link, it.Summary, it.ContentHTML, it.ContentText,
+		it.GUID, it.Title, it.Link, it.Summary, it.SummaryText, it.ContentHTML, it.ContentText,
 		it.ContentMIMEType, it.BaseURL, it.Author, cats, encs,
 		formatTimePtr(it.PublishedAt), formatTimePtr(it.UpdatedAt),
 		it.FeedURL, it.DedupKey); err != nil {
@@ -137,7 +137,7 @@ func encodeItemJSON(it core.Item) (categories, enclosures string, err error) {
 // name agents pass via --fields. Identity and ordering columns have no field
 // name and are always selected.
 var itemColumns = []string{
-	"feed_url", "dedup_key", "guid", "title", "link", "summary", "content_html",
+	"feed_url", "dedup_key", "guid", "title", "link", "summary", "summary_text", "content_html",
 	"content_text", "content_mime_type", "base_url", "author", "categories",
 	"enclosures", "published_at", "updated_at", "fetched_at",
 }
@@ -148,6 +148,7 @@ var fieldColumns = map[string]string{
 	"title":             "title",
 	"link":              "link",
 	"summary":           "summary",
+	"summary_text":      "summary_text",
 	"content_html":      "content_html",
 	"content_text":      "content_text",
 	"content_mime_type": "content_mime_type",
@@ -338,6 +339,7 @@ func scanItem(rows *sql.Rows, cols []string) (core.Item, error) {
 	var (
 		it                                    core.Item
 		guid, title, link, summary            string
+		summaryText                           string
 		contentHTML, contentText, contentMIME string
 		baseURL, author, categories           string
 		enclosures                            string
@@ -347,6 +349,7 @@ func scanItem(rows *sql.Rows, cols []string) (core.Item, error) {
 	targets := map[string]any{
 		"feed_url": &it.FeedURL, "dedup_key": &it.DedupKey, "guid": &guid,
 		"title": &title, "link": &link, "summary": &summary,
+		"summary_text": &summaryText,
 		"content_html": &contentHTML, "content_text": &contentText,
 		"content_mime_type": &contentMIME, "base_url": &baseURL, "author": &author,
 		"categories": &categories, "enclosures": &enclosures,
@@ -360,7 +363,7 @@ func scanItem(rows *sql.Rows, cols []string) (core.Item, error) {
 		return core.Item{}, fmt.Errorf("scan item: %w", err)
 	}
 
-	it.GUID, it.Title, it.Link, it.Summary = guid, title, link, summary
+	it.GUID, it.Title, it.Link, it.Summary, it.SummaryText = guid, title, link, summary, summaryText
 	it.ContentHTML, it.ContentText, it.ContentMIMEType = contentHTML, contentText, contentMIME
 	it.BaseURL, it.Author = baseURL, author
 

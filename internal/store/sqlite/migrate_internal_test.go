@@ -43,8 +43,8 @@ func TestMigrateReachesCurrentVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SchemaVersion: %v", err)
 	}
-	if v != 2 {
-		t.Errorf("SchemaVersion = %d, want 2", v)
+	if v != 3 {
+		t.Errorf("SchemaVersion = %d, want 3", v)
 	}
 
 	pending, err := s.Pending(ctx)
@@ -127,8 +127,53 @@ func TestMigrateIsIdempotentAtCurrentVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SchemaVersion: %v", err)
 	}
-	if v != 2 {
-		t.Errorf("SchemaVersion = %d, want 2", v)
+	if v != 3 {
+		t.Errorf("SchemaVersion = %d, want 3", v)
+	}
+}
+
+// TestMigrateAddsSummaryTextToExistingItems migrates to version 2, seeds an
+// item the way an older binary would have, then completes the migration: the
+// pre-existing item gains an empty summary_text and keeps its summary, so it
+// fills in only when a later poll refreshes it.
+func TestMigrateAddsSummaryTextToExistingItems(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+
+	ms, err := loadMigrations()
+	if err != nil {
+		t.Fatalf("loadMigrations: %v", err)
+	}
+	if _, err := s.applyMigrations(ctx, ms[:2]); err != nil {
+		t.Fatalf("applyMigrations to v2: %v", err)
+	}
+
+	const url = "https://blog.example/feed.xml"
+	stamp := formatTime(s.now())
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO feeds (url, alias, interval_seconds, status, failure_count, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		url, "blog", 900, "active", 0, stamp, stamp); err != nil {
+		t.Fatalf("seed v2 feed: %v", err)
+	}
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO items (feed_url, dedup_key, summary, fetched_at) VALUES (?, ?, ?, ?)`,
+		url, "a", "It&#8217;s", stamp); err != nil {
+		t.Fatalf("seed v2 item: %v", err)
+	}
+
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate to current: %v", err)
+	}
+
+	var summary, summaryText string
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT summary, summary_text FROM items WHERE feed_url = ? AND dedup_key = ?`, url, "a",
+	).Scan(&summary, &summaryText); err != nil {
+		t.Fatalf("read migrated item: %v", err)
+	}
+	if summary != "It&#8217;s" || summaryText != "" {
+		t.Errorf("summary = %q, summary_text = %q; want raw summary kept and empty summary_text", summary, summaryText)
 	}
 }
 

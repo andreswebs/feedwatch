@@ -435,7 +435,7 @@ Options:
 - `--contains <text>` - substring matched over title and content.
 - `--fields <list>` - project to a subset of item fields (repeatable or
   comma-separated). Valid fields: `id`, `title`, `link`, `summary`,
-  `content_html`, `content_text`, `content_mime_type`, `base_url`, `author`,
+  `summary_text`, `content_html`, `content_text`, `content_mime_type`, `base_url`, `author`,
   `categories`, `enclosures`, `published_at`, `updated_at`, `fetched_at`. The
   result carries exactly the requested fields plus the always-on `feed_url`
   identity field. Naming `feed_url` itself is accepted as a no-op, since it is
@@ -476,7 +476,8 @@ Each normalized item has this shape (optional fields are omitted when empty):
   "feed_url": "...",
   "title": "...",
   "link": "...",
-  "summary": "short description",
+  "summary": "short description, as the feed sent it",
+  "summary_text": "short description as plain text",
   "content_html": "<p>full <a href=\"...\">...</a></p>",
   "content_text": "full readable text",
   "content_mime_type": "text/html",
@@ -489,6 +490,13 @@ Each normalized item has this shape (optional fields are omitted when empty):
   "fetched_at": "2026-06-27T10:05:00Z"
 }
 ```
+
+`summary` is the feed's description verbatim and may carry HTML tags and
+entities. `summary_text` is the same description rendered to plain text by the
+rules `content_text` uses: entities decoded, tags and image alt text dropped,
+block elements separated by newlines. Items stored before `summary_text`
+existed gain it the next time a poll sees them in their feed; an item that has
+already left its feed keeps an empty `summary_text`, so fall back to `summary`.
 
 All dates are normalized to RFC3339 UTC. The publication time `published_at` is
 what the feed declares; a date that cannot be parsed is stored as null and is
@@ -671,9 +679,9 @@ Options:
 
 ```sh
 feedwatch migrate
-# {"schema_version":1,"ok":true,"applied":2,"store_schema_version":2}
+# {"schema_version":1,"ok":true,"applied":3,"store_schema_version":3}
 feedwatch migrate --status
-# {"schema_version":1,"ok":true,"store_schema_version":2,"pending":0,"backend":"sqlite"}
+# {"schema_version":1,"ok":true,"store_schema_version":3,"pending":0,"backend":"sqlite"}
 ```
 
 `store_schema_version` is the database schema version and is independent of the
@@ -746,7 +754,7 @@ feedwatch poll --force --tag ai --timeout 20s --concurrency 12 \
   --fields title --fields feed_url
 
 feedwatch items --tag ai --since 24h --time-field fetched \
-  --fields title --fields feed_url --fields link --fields summary \
+  --fields title --fields feed_url --fields link --fields summary_text \
   --limit 0
 ```
 

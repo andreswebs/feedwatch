@@ -143,3 +143,40 @@ func TestNormalizeContentMIME(t *testing.T) {
 		t.Errorf("content_mime_type = %q, want passthrough from RawItem", got.ContentMIMEType)
 	}
 }
+
+func TestNormalizeSummaryText(t *testing.T) {
+	tests := []struct {
+		name string
+		item *gofeed.Item
+		want string
+	}{
+		{
+			name: "entities decoded",
+			item: &gofeed.Item{Description: `It&#8217;s here &#8230; [&#8230;]`},
+			want: "It’s here … […]",
+		},
+		{
+			name: "tags and image alt dropped",
+			item: &gofeed.Item{Description: `<p><img src="a.png" alt="a chart"/>First</p><p>Second <a href="x">link</a></p>`},
+			want: "First\nSecond link",
+		},
+		{
+			name: "iTunes fallback rendered",
+			item: &gofeed.Item{ITunesExt: &ext.ITunesItemExtension{Summary: "Tom &amp; Jerry"}},
+			want: "Tom & Jerry",
+		},
+		{
+			name: "empty summary",
+			item: &gofeed.Item{Content: "<p>body only</p>"},
+			want: "",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := parse.Normalize(parse.RawItem{Item: tt.item}, "", "u", "").SummaryText
+			if got != tt.want {
+				t.Errorf("summary_text = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

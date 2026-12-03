@@ -51,6 +51,7 @@ func Normalize(raw RawItem, feedBase, feedURL, feedAuthor string) core.Item {
 	if out.Summary == "" && it.ITunesExt != nil {
 		out.Summary = it.ITunesExt.Summary
 	}
+	out.SummaryText = htmlToText(out.Summary)
 
 	out.Author = firstNonEmpty(itemAuthor(it), feedAuthor, dcCreator(it))
 

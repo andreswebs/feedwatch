@@ -3353,3 +3353,16 @@ one.
 - The change is additive (`omitempty`, `schema_version` unchanged). The twelve
   schema goldens were regenerated with `-update`; the diff was only the added
   `usage` keys.
+
+## fee-lepv: summary_text, a plain-text summary
+
+- Additive `summary_text` beside a raw `summary`, mirroring
+  `content_html`/`content_text`; rendering reuses `htmlToText` unchanged so
+  both plaintext fields follow one documented rule.
+- No backfill. Migrations are SQL-only and cannot run `htmlToText`, but
+  `refreshItem` rewrites every content column of each item a poll sees again,
+  so rows still in their feed fill in on the next poll. Only items that have
+  left their feed stay empty; the docs tell callers to fall back to `summary`.
+  A Go-side post-migration hook was judged not worth it pre-1.0.
+- Not added to `--search`: summary-only feeds already put the description in
+  `content_html`, and for full-content feeds the summary is a truncated copy.

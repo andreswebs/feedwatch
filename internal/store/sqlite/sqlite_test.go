@@ -201,7 +201,7 @@ func TestUpsertItemsRefreshesContent(t *testing.T) {
 	}
 
 	got, err := s.UpsertItems(ctx, feed, []core.Item{
-		{FeedURL: feed, DedupKey: "a", Title: "new title", ContentHTML: "<p>new</p>", FetchedAt: testNow},
+		{FeedURL: feed, DedupKey: "a", Title: "new title", ContentHTML: "<p>new</p>", SummaryText: "new summary", FetchedAt: testNow},
 	})
 	if err != nil {
 		t.Fatalf("second upsert: %v", err)
@@ -218,7 +218,7 @@ func TestUpsertItemsRefreshesContent(t *testing.T) {
 	if len(stored) != 1 {
 		t.Fatalf("len(stored) = %d, want 1", len(stored))
 	}
-	if stored[0].Title != "new title" || stored[0].ContentHTML != "<p>new</p>" {
+	if stored[0].Title != "new title" || stored[0].ContentHTML != "<p>new</p>" || stored[0].SummaryText != "new summary" {
 		t.Errorf("content not refreshed: %+v", stored[0])
 	}
 }
@@ -434,9 +434,17 @@ func TestQueryItemsFieldProjection(t *testing.T) {
 
 	if _, err := s.UpsertItems(ctx, feed, []core.Item{
 		{FeedURL: feed, DedupKey: "a", Title: "Title A", Link: "https://x/a",
-			ContentHTML: "<p>heavy body</p>", Summary: "summary", FetchedAt: testNow},
+			ContentHTML: "<p>heavy body</p>", Summary: "summary", SummaryText: "plain summary", FetchedAt: testNow},
 	}); err != nil {
 		t.Fatalf("UpsertItems: %v", err)
+	}
+
+	sq, err := s.QueryItems(ctx, core.ItemQuery{Fields: []string{"summary_text"}})
+	if err != nil {
+		t.Fatalf("QueryItems summary_text: %v", err)
+	}
+	if len(sq.Items) != 1 || sq.Items[0].SummaryText != "plain summary" || sq.Items[0].Summary != "" {
+		t.Errorf("summary_text projection = %+v", sq.Items)
 	}
 
 	qr, err := s.QueryItems(ctx, core.ItemQuery{Fields: []string{"title", "link"}})

@@ -96,6 +96,15 @@ releases.
 
 ### Added
 
+- **Items carry `summary_text`, a plain-text rendering of `summary`.**
+  `summary` is the feed's description verbatim and often holds HTML entities
+  (`&#8217;`, `&#8230;`) and tags; `summary_text` decodes and strips it by the
+  same rules as `content_text`, so a digest can use it directly. It is emitted
+  by default and selectable with `--fields summary_text`. The store schema
+  moves to version 3 (`feedwatch migrate`). Items already stored fill in the
+  next time a poll sees them; items no longer in their feed keep an empty
+  `summary_text`.
+
 - **`schema` flag entries now carry a `usage` string**, the same text `--help`
   prints, so an agent reading the contract can learn what a flag governs (for
   example, that `--time-field` is the axis for `--since`/`--until`, not a sort)

@@ -38,7 +38,7 @@ type ItemQuery struct {
 // name-to-column mapping is keyed by these same names. `feed_url` is the
 // always-on identity field and is not selectable (it is emitted regardless).
 var ValidItemFields = map[string]bool{
-	"id": true, "title": true, "link": true, "summary": true,
+	"id": true, "title": true, "link": true, "summary": true, "summary_text": true,
 	"content_html": true, "content_text": true, "content_mime_type": true,
 	"base_url": true, "author": true, "categories": true, "enclosures": true,
 	"published_at": true, "updated_at": true, "fetched_at": true,
@@ -74,6 +74,8 @@ func ProjectItem(it Item, fields []string) map[string]any {
 			out["link"] = it.Link
 		case "summary":
 			out["summary"] = it.Summary
+		case "summary_text":
+			out["summary_text"] = it.SummaryText
 		case "content_html":
 			out["content_html"] = it.ContentHTML
 		case "content_text":

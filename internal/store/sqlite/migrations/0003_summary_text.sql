@@ -1,0 +1,1 @@
+ALTER TABLE items ADD COLUMN summary_text TEXT NOT NULL DEFAULT '';

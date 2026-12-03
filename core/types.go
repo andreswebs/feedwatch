@@ -52,6 +52,7 @@ type Item struct {
 	Title           string      `json:"title"`
 	Link            string      `json:"link"`
 	Summary         string      `json:"summary,omitempty"`
+	SummaryText     string      `json:"summary_text,omitempty"`
 	ContentHTML     string      `json:"content_html,omitempty"`
 	ContentText     string      `json:"content_text,omitempty"`
 	ContentMIMEType string      `json:"content_mime_type,omitempty"`

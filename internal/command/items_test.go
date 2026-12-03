@@ -283,6 +283,47 @@ func TestItemsFieldsExactSubset(t *testing.T) {
 	}
 }
 
+// TestItemsFieldsSummaryText asserts --fields summary_text is accepted and
+// returns exactly feed_url plus the plain-text summary (fee-lepv).
+func TestItemsFieldsSummaryText(t *testing.T) {
+	now := pollFixedTime()
+	clk := testsupport.FixedClock(now)
+	st := testsupport.NewInMemoryStore(clk)
+
+	url := "https://x.example/feed.xml"
+	if _, err := st.AddFeed(context.Background(), core.Feed{URL: url, Status: core.FeedActive}); err != nil {
+		t.Fatalf("AddFeed: %v", err)
+	}
+	if _, err := st.UpsertItems(context.Background(), url, []core.Item{{
+		DedupKey:    "k",
+		Summary:     "It&#8217;s",
+		SummaryText: "It’s",
+		PublishedAt: ptrTime(now.Add(-time.Hour)),
+		FetchedAt:   now,
+	}}); err != nil {
+		t.Fatalf("UpsertItems: %v", err)
+	}
+
+	res := runItems(t, st, clk, "--fields", "summary_text")
+	if res.code != 0 {
+		t.Fatalf("items --fields summary_text should exit 0, got code %d (stderr=%q)", res.code, res.err)
+	}
+	rows := itemKeys(t, res.out)
+	if len(rows) != 1 {
+		t.Fatalf("len(items) = %d, want 1\ngot: %q", len(rows), res.out)
+	}
+	if len(rows[0]) != 2 || rows[0]["feed_url"] == nil {
+		t.Fatalf("keys = %v, want exactly feed_url and summary_text\ngot: %q", rows[0], res.out)
+	}
+	var got string
+	if err := json.Unmarshal(rows[0]["summary_text"], &got); err != nil {
+		t.Fatalf("summary_text: %v\ngot: %q", err, res.out)
+	}
+	if got != "It’s" {
+		t.Errorf("summary_text = %q, want %q", got, "It’s")
+	}
+}
+
 // TestItemsFieldsUnknownRejected covers the usage error: an unknown field name,
 // whether alone or alongside valid names, is rejected with exit 64 and empty
 // stdout (BUG-005, fee-j4w1).

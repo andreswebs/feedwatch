@@ -331,6 +331,9 @@ uniformly regardless of source format.
   falling back to the description when that content is empty.
 - The system shall derive the item summary from the feed's description or
   equivalent short field.
+- The system shall store alongside the item summary a plain-text rendering of
+  it, with HTML entities decoded and markup removed, by the same rules as the
+  content plaintext.
 - The system shall determine the author by cascading from the item author, to
   the feed-level author, to the Dublin Core creator.
 - The system shall maintain a single internal seen state per item and shall not
