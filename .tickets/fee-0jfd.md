@@ -1,7 +1,7 @@
 ---
 id: fee-0jfd
-status: open
-deps: [fee-1y4n, fee-y4p5, fee-3mmh, fee-nkfh, fee-cd71, fee-qrsb, fee-balv, fee-w4yo, fee-ktbs, fee-4hr9, fee-xhf5, fee-9ayl, fee-fm92, fee-dxzx, fee-biyl, fee-29lh, fee-2zq2, fee-t1ek, fee-o5ua, fee-tdf9, fee-ep6c, fee-sqai, fee-q9nu, fee-p843, fee-d6ob, fee-h5f4, fee-vkex, fee-eauz, fee-0c00, fee-1plo]
+status: closed
+deps: [fee-1y4n, fee-y4p5, fee-3mmh, fee-nkfh, fee-cd71, fee-qrsb, fee-balv, fee-w4yo, fee-ktbs, fee-4hr9, fee-xhf5, fee-9ayl, fee-fm92, fee-dxzx, fee-biyl, fee-29lh, fee-2zq2, fee-t1ek, fee-o5ua, fee-tdf9, fee-ep6c, fee-sqai, fee-p843, fee-d6ob, fee-h5f4, fee-vkex, fee-eauz, fee-0c00, fee-1plo]
 links: []
 created: 2026-12-24T21:42:50Z
 type: epic
@@ -143,16 +143,14 @@ site, and a fourth surfaced while designing the header flags:
 | `fee-0c00` | poll: `site_cooldown` only when feeds were deferred             | none                                          |
 | `fee-1plo` | import: an address is not an alias                              | none                                          |
 | `fee-sqai` | **owner gate:** execute the manual QA plan                      | `fee-ep6c` and the seven fixes above          |
-| `fee-q9nu` | **owner gate:** sign-off on scope and breaking changes          | `fee-sqai`                                    |
 
 Tags group the children by who can do them. The 28 tickets tagged
 `implementation` can be worked by an unattended agent from start to close;
-`tk ready -T implementation` is that queue. The two tickets tagged `gate`
-need the project owner, carry no `implementation` tag, and sit at the end of
-the chain: nothing tagged `implementation` depends on either, so an
-unattended run never waits on a person until all 28 are closed. A defect
-found at a gate becomes a new `implementation` ticket that the gate depends
-on.
+`tk ready -T implementation` is that queue. The ticket tagged `gate`
+needs the project owner, carries no `implementation` tag, and sits at the end of
+the chain: nothing tagged `implementation` depends on it, so an unattended run
+never waits on a person until all 28 are closed. A defect found at the gate
+becomes a new `implementation` ticket that the gate depends on.
 
 Entry points: `fee-1y4n`, `fee-3mmh`, `fee-cd71`, `fee-balv`, `fee-w4yo`, and
 `fee-t1ek` are independent of one another and can be worked in any order or in
@@ -199,9 +197,8 @@ Then:
 
 - confirm a request's `User-Agent` reads `feedwatch/<version> (+<project
   URL>)`;
-- confirm both owner gates are closed: `fee-sqai` (the manual QA plan was
-  executed and its report is clean) and `fee-q9nu` (scope review and
-  acceptance of the breaking changes).
+- confirm the owner gate `fee-sqai` is closed: the manual QA plan was executed
+  and its report is clean.
 
 ## Acceptance Criteria
 
@@ -219,3 +216,18 @@ Then:
 - `feedwatch.SchemaVersion` is still 1.
 - `CHANGELOG.md` records both library breaks and the changed default user
   agent.
+
+## Notes
+
+**2026-12-25T19:51:11Z**
+
+Closed at the owner's request on 2026-12-25. The owner removed the separate
+sign-off gate as not needed, and its references here were removed with it.
+
+The closing procedure was run on `v0.0.8-34-g6d983c3`, whose code is that commit:
+`make build` is green; every command of the smoke sequence gave its documented
+outcome; the `User-Agent` names the tool, its version, and the project; a store
+made by `v0.0.8` migrated to schema 4 with `source` `http` and `rate_limited` 0,
+and that release then refused it with exit 65. All children are closed, all 16
+correctness properties have a tagged test, `SchemaVersion` is 1, and the changelog
+records both library breaks and the new default user agent.
