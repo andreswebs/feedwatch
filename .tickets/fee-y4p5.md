@@ -1,6 +1,6 @@
 ---
 id: fee-y4p5
-status: open
+status: closed
 deps: [fee-1y4n]
 links: []
 created: 2026-12-24T21:43:14Z
@@ -154,3 +154,11 @@ comment of the form
 - `make build` is green.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:09:23Z**
+
+Added `internal/fetch/ratelimit.go` (`readRateLimit`, `retryDecision`) with Properties 1 to 4, wired into `Fetch` and `attempt`; `parseRetryAfter` and `time.Until` are gone. `FetchResult.RateLimit` is set on 2xx and 304; 401, 403, and 429 errors carry `Remedy`; a 429 carries `RetryAfter`.
+
+Two decisions: the error carries the final response's own hint, not one from an earlier attempt that was already waited out; and header values saturate rather than overflow. `Client.now` is injectable like `sleep`, but the remaining timeout is computed against it, so a test that fakes it must keep it near the real clock.

@@ -3393,3 +3393,14 @@ one.
   not contacted, and the contract is "the next-due time and nothing else".
 - `DueFeeds` ignores `ListFilter.Source` the way it ignores `Status`, so asking
   for due local feeds yields fetched ones rather than an empty list.
+
+## fee-y4p5: rate-limit headers and the retry decision
+
+- A 429 error carries the hint of the final response only. A hint from an
+  earlier attempt has already been waited out, so reusing it would reschedule
+  the feed almost at once, right after the server refused it twice.
+- Header arithmetic saturates. `time.Duration(n) * time.Second` overflows for an
+  absurd `Retry-After` and can turn a very long wait into a negative one, which
+  would read as "no hint" and retry immediately.
+- `attempt` returns the rate-limit data on its result for every status, so the
+  retry loop needs no second return value.

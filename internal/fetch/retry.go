@@ -5,8 +5,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/andreswebs/feedwatch/core"
@@ -39,31 +37,9 @@ func isTransient(status int, err error) bool {
 	return status >= 500 && status <= 599
 }
 
-// parseRetryAfter interprets a Retry-After header value, supporting both the
-// delta-seconds and HTTP-date forms. It returns 0 for an absent, malformed, or
-// past value so the caller falls back to its fixed backoff.
-func parseRetryAfter(value string) time.Duration {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return 0
-	}
-	if secs, err := strconv.Atoi(value); err == nil {
-		if secs <= 0 {
-			return 0
-		}
-		return time.Duration(secs) * time.Second
-	}
-	if t, err := http.ParseTime(value); err == nil {
-		if d := time.Until(t); d > 0 {
-			return d
-		}
-	}
-	return 0
-}
-
-// sleepContext waits for d or until ctx is done, whichever comes first. This is
-// what caps a retry delay (including a large Retry-After) by the overall
-// deadline: when ctx expires first it returns the context error.
+// sleepContext waits for d or until ctx is done, whichever comes first, so the
+// overall deadline caps every retry delay: when ctx expires first it returns the
+// context error.
 func sleepContext(ctx context.Context, d time.Duration) error {
 	if d <= 0 {
 		return ctx.Err()

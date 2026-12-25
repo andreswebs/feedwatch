@@ -42,6 +42,7 @@ type Client struct {
 	resolve        resolver
 	checkRedirect  func(req *http.Request, via []*http.Request) error
 	sleep          func(ctx context.Context, d time.Duration) error
+	now            func() time.Time
 
 	client *http.Client
 }
@@ -92,7 +93,8 @@ func WithCheckRedirect(fn func(req *http.Request, via []*http.Request) error) Op
 
 // WithRetry enables a bounded in-call retry for transient failures. attempts is
 // the total number of attempts within a single Fetch (1 disables retry);
-// backoff is the fixed delay between attempts, overridden by a 429 Retry-After.
+// backoff is the fixed delay between attempts, overridden by the wait a 429
+// names.
 // This is distinct from the persisted cross-invocation failure lifecycle.
 func WithRetry(attempts int, backoff time.Duration) Option {
 	return func(f *Client) {
@@ -131,6 +133,9 @@ func New(opts ...Option) (*Client, error) {
 	}
 	if f.sleep == nil {
 		f.sleep = sleepContext
+	}
+	if f.now == nil {
+		f.now = time.Now
 	}
 	if f.resolve == nil {
 		f.resolve = defaultResolve
@@ -198,7 +203,7 @@ func (f *Client) Fetch(ctx context.Context, req core.FetchRequest) (core.FetchRe
 			}
 		}
 
-		res, retryAfter, err := f.attempt(ctx, req)
+		res, err := f.attempt(ctx, req)
 		last := attempt == f.retryAttempts-1
 		switch {
 		case err != nil:
@@ -210,13 +215,19 @@ func (f *Client) Fetch(ctx context.Context, req core.FetchRequest) (core.FetchRe
 			return res, nil
 		default:
 			httpErr := core.HTTPErr(req.URL, res.Status, fmt.Errorf("server returned HTTP %d", res.Status))
+			httpErr.Remedy = core.RemediationHint(res.Status, nil)
+			if res.Status == http.StatusTooManyRequests {
+				httpErr.RetryAfter = res.RateLimit.Wait
+			}
 			if last || !isTransient(res.Status, nil) {
 				return core.FetchResult{}, httpErr
 			}
-			lastErr, delay = httpErr, f.retryBackoff
-			if retryAfter > 0 {
-				delay = retryAfter
+			deadline, _ := ctx.Deadline()
+			wait, retry := retryDecision(res.Status, res.RateLimit.Wait, f.retryBackoff, deadline.Sub(f.now()))
+			if !retry {
+				return core.FetchResult{}, httpErr
 			}
+			lastErr, delay = httpErr, wait
 		}
 	}
 	return core.FetchResult{}, lastErr
@@ -224,15 +235,15 @@ func (f *Client) Fetch(ctx context.Context, req core.FetchRequest) (core.FetchRe
 
 // attempt performs a single GET and maps the outcome to a FetchResult. A 304
 // yields a bodyless NotModified result and a 2xx yields a fully decoded body;
-// any other status is returned with only its Status populated so the retry loop
-// can classify it, along with the parsed Retry-After delay on a 429.
-func (f *Client) attempt(ctx context.Context, req core.FetchRequest) (core.FetchResult, time.Duration, error) {
+// any other status is returned without a body so the retry loop can classify it.
+// Every result carries the rate-limit information the response declared.
+func (f *Client) attempt(ctx context.Context, req core.FetchRequest) (core.FetchResult, error) {
 	rs := &redirectState{}
 	ctx = context.WithValue(ctx, redirectStateKey, rs)
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, req.URL, nil)
 	if err != nil {
-		return core.FetchResult{}, 0, core.NetworkErr(req.URL, err)
+		return core.FetchResult{}, core.NetworkErr(req.URL, err)
 	}
 	httpReq.Header.Set("User-Agent", f.userAgent)
 	if req.ETag != "" {
@@ -244,9 +255,11 @@ func (f *Client) attempt(ctx context.Context, req core.FetchRequest) (core.Fetch
 
 	resp, err := f.client.Do(httpReq)
 	if err != nil {
-		return core.FetchResult{}, 0, classify(req.URL, err)
+		return core.FetchResult{}, classify(req.URL, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+
+	rateLimit := readRateLimit(resp.Header, f.now())
 
 	if resp.StatusCode == http.StatusNotModified {
 		return core.FetchResult{
@@ -254,24 +267,22 @@ func (f *Client) attempt(ctx context.Context, req core.FetchRequest) (core.Fetch
 			Status:      resp.StatusCode,
 			FinalURL:    resp.Request.URL.String(),
 			Permanent:   rs.permanent,
-		}, 0, nil
+			RateLimit:   rateLimit,
+		}, nil
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		var retryAfter time.Duration
-		if resp.StatusCode == http.StatusTooManyRequests {
-			retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
-		}
 		return core.FetchResult{
 			Status:    resp.StatusCode,
 			FinalURL:  resp.Request.URL.String(),
 			Permanent: rs.permanent,
-		}, retryAfter, nil
+			RateLimit: rateLimit,
+		}, nil
 	}
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return core.FetchResult{}, 0, classify(req.URL, err)
+		return core.FetchResult{}, classify(req.URL, err)
 	}
 
 	utf8Body, mt := decodeBody(body, resp.Header.Get("Content-Type"))
@@ -283,7 +294,8 @@ func (f *Client) attempt(ctx context.Context, req core.FetchRequest) (core.Fetch
 		LastModified: resp.Header.Get("Last-Modified"),
 		Body:         utf8Body,
 		MIMEType:     mt,
-	}, 0, nil
+		RateLimit:    rateLimit,
+	}, nil
 }
 
 // classify maps a transport-level error to a feed-scoped FeedError, separating
