@@ -1,6 +1,6 @@
 ---
 id: fee-sqai
-status: open
+status: closed
 deps: [fee-ep6c, fee-p843, fee-d6ob, fee-h5f4, fee-vkex, fee-eauz, fee-0c00, fee-1plo]
 links: []
 created: 2026-12-25T02:45:31Z
@@ -53,3 +53,17 @@ terminal, process listings, an actual throttling host) are real.
   saved beside the plan in `docs/specs/004-improvements/`.
 - No case is failing or skipped without a linked ticket or a written reason.
 - The close note states the binary version and the date of the run.
+
+## Notes
+
+**2026-12-25T19:27:10Z**
+
+Plan executed on 2026-12-25 by an agent, at the owner's request, on a native
+binary `v0.0.8-31-gf9660e6-dirty` (the uncommitted change was table formatting in
+the plan). All 42 cases pass, no defects, nothing skipped. Report:
+`docs/specs/004-improvements/qa-report.md`. Left open for the owner to review the
+report and close.
+
+**2026-12-25T19:44:51Z**
+
+Closed by the owner's decision on 2026-12-25, on the strength of the recorded run: binary `v0.0.8-31-gf9660e6-dirty`, 42 of 42 cases passing. The raw rendering of nested values under `--format text`, seen during the run, is older than this release and is filed as `fee-0y8l`.

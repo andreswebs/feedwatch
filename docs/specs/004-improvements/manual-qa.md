@@ -78,11 +78,11 @@ subscribe() {
 
 ### Fixture server routes added for this plan
 
-| Route                                         | Behavior                                                                                               |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `/throttled/<name>?reset=<n>&header=<h>`      | HTTP 429, with the wait in header `h` (default `X-RateLimit-Reset: 60`). An empty `h` sends no wait. Add `status=403` to answer with that status, and `remaining=0` to report a spent budget. |
-| `/budget/<name>?remaining=<k>&reset=<n>`      | Serves the fixture, and reports the remaining requests (default 0) and when they reset (default 60).   |
-| `/protected/<name>?header=<h>`                | HTTP 401 unless the request carries header `h` (default `Authorization`), then the fixture.            |
+| Route                                    | Behavior                                                                                                                                                                                      |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/throttled/<name>?reset=<n>&header=<h>` | HTTP 429, with the wait in header `h` (default `X-RateLimit-Reset: 60`). An empty `h` sends no wait. Add `status=403` to answer with that status, and `remaining=0` to report a spent budget. |
+| `/budget/<name>?remaining=<k>&reset=<n>` | Serves the fixture, and reports the remaining requests (default 0) and when they reset (default 60).                                                                                          |
+| `/protected/<name>?header=<h>`           | HTTP 401 unless the request carries header `h` (default `Authorization`), then the fixture.                                                                                                   |
 
 The server log shows every request with its headers. It prints the placeholder
 credentials used here, so never point a real credential at it. A redirect to a
@@ -102,16 +102,16 @@ second host uses the existing `/redirect?to=<url>` route.
 
 ## Risk Assessment
 
-| Risk                                                    | Probability | Impact | Mitigation                                     |
-| ------------------------------------------------------- | ----------- | ------ | ---------------------------------------------- |
-| A credential reaches another host                       | L           | H      | TC-HEADERS-002, TC-HEADERS-003                 |
-| A credential is printed or stored                       | L           | H      | TC-HEADERS-005                                 |
-| A throttled site keeps receiving requests               | M           | H      | TC-RATELIMIT-001, TC-RATELIMIT-003             |
-| A throttled feed is disabled                            | L           | H      | TC-RATELIMIT-005                               |
-| A local feed's identifier is requested                  | L           | M      | TC-LOCAL-001, TC-OPML-LOCAL-002                |
-| A backup loses local feeds without saying so            | L           | H      | TC-OPML-LOCAL-002                              |
-| A comma splits a header value or a feed name            | M           | M      | TC-FLAGVALUES-001, TC-FLAGVALUES-002           |
-| The migration loses or changes existing subscriptions   | L           | H      | TC-MIGRATE-001                                 |
+| Risk                                                  | Probability | Impact | Mitigation                           |
+| ----------------------------------------------------- | ----------- | ------ | ------------------------------------ |
+| A credential reaches another host                     | L           | H      | TC-HEADERS-002, TC-HEADERS-003       |
+| A credential is printed or stored                     | L           | H      | TC-HEADERS-005                       |
+| A throttled site keeps receiving requests             | M           | H      | TC-RATELIMIT-001, TC-RATELIMIT-003   |
+| A throttled feed is disabled                          | L           | H      | TC-RATELIMIT-005                     |
+| A local feed's identifier is requested                | L           | M      | TC-LOCAL-001, TC-OPML-LOCAL-002      |
+| A backup loses local feeds without saying so          | L           | H      | TC-OPML-LOCAL-002                    |
+| A comma splits a header value or a feed name          | M           | M      | TC-FLAGVALUES-001, TC-FLAGVALUES-002 |
+| The migration loses or changes existing subscriptions | L           | H      | TC-MIGRATE-001                       |
 
 ## Test Deliverables
 
@@ -550,7 +550,7 @@ fixture server, and the variables and helper above.
   ```
 
 - **Expected:** the first exits 64 with a message that shows `import
-  --no-validate -`. The second exits 0 with `"added":1`. The log shows no request.
+--no-validate -`. The second exits 0 with `"added":1`. The log shows no request.
 
 ### Module: Hints (HINT)
 
@@ -766,33 +766,33 @@ fixture server, and the variables and helper above.
 
 ## Traceability Matrix
 
-| Requirement                                   | Test Cases                                                                 |
-| --------------------------------------------- | -------------------------------------------------------------------------- |
-| 1.1 to 1.5 wait headers                       | TC-RATELIMIT-006, TC-RATELIMIT-007                                         |
-| 1.6 exhausted budget                          | TC-RATELIMIT-004                                                           |
-| 1.7 to 1.9 waiting within a run               | TC-RATELIMIT-007, TC-RATELIMIT-008                                         |
-| 1.10 a 403 with a spent budget                | TC-RATELIMIT-011                                                           |
-| 2.1 to 2.9 cooldown and deferral              | TC-RATELIMIT-001, TC-RATELIMIT-004                                         |
-| 2.10 `check`                                  | TC-RATELIMIT-010                                                           |
-| 2.11, 2.12 forced polls                       | TC-RATELIMIT-003                                                           |
-| 3.1 to 3.3, 3.12, 3.14 lifecycle              | TC-RATELIMIT-005                                                           |
-| 3.4, 3.5, 3.7, 3.9 to 3.11 schedule           | TC-RATELIMIT-001, TC-RATELIMIT-002, TC-RATELIMIT-007                       |
-| 3.6 ceiling                                   | TC-RATELIMIT-009                                                           |
-| 4.1 to 4.11 settings                          | TC-SETTINGS-001 to TC-SETTINGS-004, TC-RATELIMIT-009, TC-SITE-001          |
-| 4.13 unreadable variables                     | TC-SETTINGS-005                                                            |
-| 5.1 to 5.6 sites                              | TC-SITE-001, TC-SITE-002, TC-RATELIMIT-001                                 |
-| 6.1 to 6.3 user agent                         | TC-UA-001                                                                  |
-| 7.1 to 7.7 hints                              | TC-HINT-001, TC-HEADERS-001                                                |
-| 8.1 to 8.8 header scope and precedence        | TC-HEADERS-001, TC-HEADERS-002, TC-HEADERS-003, TC-HEADERS-006             |
-| 8.9, 8.10 refused entries                     | TC-HEADERS-004                                                             |
-| 8.16 no `Referer` on a redirect               | TC-HEADERS-003                                                             |
-| 8.12, 8.13 secrecy                            | TC-HEADERS-004, TC-HEADERS-005                                             |
-| 9.1 to 9.8, 9.15 to 9.20 `ingest`             | TC-INGEST-001, TC-INGEST-002, TC-INGEST-003                                |
-| 9.9 to 9.14 local feeds elsewhere             | TC-LOCAL-001, TC-LOCAL-002, TC-LOCAL-003                                   |
-| 9.24 to 9.28, 10.6 OPML                       | TC-OPML-LOCAL-001, TC-OPML-LOCAL-002, TC-OPML-LOCAL-003                    |
-| 10.7, 10.8 no disabling, no carried cooldown  | TC-RATELIMIT-003, TC-RATELIMIT-005                                         |
-| 11.1 to 11.10 repeatable flags                | TC-FLAGVALUES-001 to TC-FLAGVALUES-004                                     |
-| 12.1, 12.2 unexpected arguments               | TC-ARGS-001, TC-ARGS-002                                                   |
+| Requirement                                  | Test Cases                                                        |
+| -------------------------------------------- | ----------------------------------------------------------------- |
+| 1.1 to 1.5 wait headers                      | TC-RATELIMIT-006, TC-RATELIMIT-007                                |
+| 1.6 exhausted budget                         | TC-RATELIMIT-004                                                  |
+| 1.7 to 1.9 waiting within a run              | TC-RATELIMIT-007, TC-RATELIMIT-008                                |
+| 1.10 a 403 with a spent budget               | TC-RATELIMIT-011                                                  |
+| 2.1 to 2.9 cooldown and deferral             | TC-RATELIMIT-001, TC-RATELIMIT-004                                |
+| 2.10 `check`                                 | TC-RATELIMIT-010                                                  |
+| 2.11, 2.12 forced polls                      | TC-RATELIMIT-003                                                  |
+| 3.1 to 3.3, 3.12, 3.14 lifecycle             | TC-RATELIMIT-005                                                  |
+| 3.4, 3.5, 3.7, 3.9 to 3.11 schedule          | TC-RATELIMIT-001, TC-RATELIMIT-002, TC-RATELIMIT-007              |
+| 3.6 ceiling                                  | TC-RATELIMIT-009                                                  |
+| 4.1 to 4.11 settings                         | TC-SETTINGS-001 to TC-SETTINGS-004, TC-RATELIMIT-009, TC-SITE-001 |
+| 4.13 unreadable variables                    | TC-SETTINGS-005                                                   |
+| 5.1 to 5.6 sites                             | TC-SITE-001, TC-SITE-002, TC-RATELIMIT-001                        |
+| 6.1 to 6.3 user agent                        | TC-UA-001                                                         |
+| 7.1 to 7.7 hints                             | TC-HINT-001, TC-HEADERS-001                                       |
+| 8.1 to 8.8 header scope and precedence       | TC-HEADERS-001, TC-HEADERS-002, TC-HEADERS-003, TC-HEADERS-006    |
+| 8.9, 8.10 refused entries                    | TC-HEADERS-004                                                    |
+| 8.16 no `Referer` on a redirect              | TC-HEADERS-003                                                    |
+| 8.12, 8.13 secrecy                           | TC-HEADERS-004, TC-HEADERS-005                                    |
+| 9.1 to 9.8, 9.15 to 9.20 `ingest`            | TC-INGEST-001, TC-INGEST-002, TC-INGEST-003                       |
+| 9.9 to 9.14 local feeds elsewhere            | TC-LOCAL-001, TC-LOCAL-002, TC-LOCAL-003                          |
+| 9.24 to 9.28, 10.6 OPML                      | TC-OPML-LOCAL-001, TC-OPML-LOCAL-002, TC-OPML-LOCAL-003           |
+| 10.7, 10.8 no disabling, no carried cooldown | TC-RATELIMIT-003, TC-RATELIMIT-005                                |
+| 11.1 to 11.10 repeatable flags               | TC-FLAGVALUES-001 to TC-FLAGVALUES-004                            |
+| 12.1, 12.2 unexpected arguments              | TC-ARGS-001, TC-ARGS-002                                          |
 
 These criteria have no manual case, because automated tests or a reading of the
 document cover them better: 2.4 under load, 3.8, 3.13, 3.15, 8.11, 9.21 to 9.23, 11.13, and
