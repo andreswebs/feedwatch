@@ -145,6 +145,27 @@ func TestEmitErrorFeedDetails(t *testing.T) {
 	}
 }
 
+// A FeedError with a Remedy surfaces it as the envelope hint and keeps its
+// class code and details.
+func TestEmitErrorFeedRemedyIsTheHint(t *testing.T) {
+	fe := core.HTTPErr("https://ex.test/feed.xml", 403, errors.New("forbidden"))
+	fe.Remedy = core.RemediationHint(403, nil)
+
+	var buf bytes.Buffer
+	output.EmitError(&buf, fe)
+
+	var env errEnvelope
+	if err := json.Unmarshal(buf.Bytes(), &env); err != nil {
+		t.Fatalf("output is not valid JSON: %v", err)
+	}
+	if env.Error.Hint != fe.Remedy {
+		t.Errorf("error.hint = %q, want the remedy %q", env.Error.Hint, fe.Remedy)
+	}
+	if env.Error.Code != "http_error" || env.Error.Details.Status != 403 {
+		t.Errorf("error = %+v, want the class code and status unchanged", env.Error)
+	}
+}
+
 // Behavior 4: an unclassified error renders code internal_error and exits 70.
 func TestEmitErrorUnclassifiedIsInternal(t *testing.T) {
 	var buf bytes.Buffer

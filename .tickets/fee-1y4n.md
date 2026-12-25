@@ -1,6 +1,6 @@
 ---
 id: fee-1y4n
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-24T21:43:14Z
@@ -130,3 +130,9 @@ takes no URL, no body, and no header set, so it cannot leak one.
 - `make build` is green.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:04:36Z**
+
+Added `core.RateLimit`, `FetchResult.RateLimit`, `FeedError.RetryAfter`, `FeedError.Remedy`, and `core.RemediationHint` (`core/hint.go`). `FeedError.Hint()` prefers `Remedy`; every other method is unchanged and pinned by a test. Evidence re-read, no drift. No golden changed, no learnings entry needed. Nothing sets or reads the new fields yet: `fee-y4p5`, `fee-ktbs`, `fee-xhf5`.

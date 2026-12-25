@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/andreswebs/feedwatch/internal/terr"
 )
@@ -35,11 +36,13 @@ const (
 // FeedError may be feed-scoped (FeedURL set) or whole-invocation (FeedURL
 // empty); the boundary uses Category and the sentinels to pick an exit code.
 type FeedError struct {
-	FeedURL  string   // empty for non-feed-scoped errors
-	Category Category // error kind, never matched by string
-	Status   int      // HTTP status when Category == CatHTTP, else 0
-	Message  string   // human message; falls back to Err.Error()
-	Err      error    // wrapped cause
+	FeedURL    string        // empty for non-feed-scoped errors
+	Category   Category      // error kind, never matched by string
+	Status     int           // HTTP status when Category == CatHTTP, else 0
+	Message    string        // human message; falls back to Err.Error()
+	Err        error         // wrapped cause
+	RetryAfter time.Duration // rate-limit hint on an HTTP 429; 0 when none
+	Remedy     string        // instance-level hint; overrides the class hint
 }
 
 // Error renders a lowercase-leading, punctuation-free message in the form
@@ -193,8 +196,14 @@ func (e *FeedError) Code() string { return e.class().Code() }
 // ExitCode returns the class-level exit code delegated to the category sentinel.
 func (e *FeedError) ExitCode() int { return e.class().ExitCode() }
 
-// Hint returns the class-level remediation hint delegated to the category sentinel.
-func (e *FeedError) Hint() string { return e.class().Hint() }
+// Hint returns the instance's Remedy when set, and otherwise the class-level
+// remediation hint delegated to the category sentinel.
+func (e *FeedError) Hint() string {
+	if e.Remedy != "" {
+		return e.Remedy
+	}
+	return e.class().Hint()
+}
 
 // Is delegates class-level identity to the category sentinel, so
 // errors.Is(fe, classSentinel) matches while the instance keeps its own detail.
