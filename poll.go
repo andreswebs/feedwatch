@@ -257,7 +257,7 @@ func shapePollResult(result poll.Result, feedErrs []*core.FeedError, now time.Ti
 	}
 	deferrals := make([]PollDeferral, 0, len(result.Deferrals))
 	for _, d := range result.Deferrals {
-		deferrals = append(deferrals, PollDeferral{FeedURL: d.FeedURL, NextDue: d.NextDue})
+		deferrals = append(deferrals, PollDeferral{FeedURL: d.FeedURL, NextDue: d.NextDue.UTC()})
 	}
 
 	return PollResult{

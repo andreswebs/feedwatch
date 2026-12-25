@@ -89,7 +89,9 @@ type session struct {
 
 func newSession(t *testing.T) *session {
 	t.Helper()
-	return &session{t: t, db: tempDB(t), now: pollFixedTime()}
+	// The contract's dates are UTC whatever zone the machine is in.
+	local := time.FixedZone("local", -3*60*60)
+	return &session{t: t, db: tempDB(t), now: pollFixedTime().In(local)}
 }
 
 func (s *session) runIn(in io.Reader, wantCode int, args ...string) runResult {
@@ -198,6 +200,9 @@ func TestAcceptanceThrottledSite(t *testing.T) {
 	}
 	if d := res.Deferrals[0]; d.FeedURL != deferred || d.NextDue.Sub(s.now).Round(10*time.Second) != time.Minute {
 		t.Errorf("deferral = %+v, want %s due about a minute after %s", d, deferred, s.now)
+	}
+	if _, offset := res.Deferrals[0].NextDue.Zone(); offset != 0 {
+		t.Errorf("next_due = %s, want UTC", res.Deferrals[0].NextDue)
 	}
 	if f := s.feed(refused); f.Status != "active" || f.Failures != 0 || f.RateLimited != 1 || f.LastError == "" {
 		t.Errorf("list shows %+v, want active, no failure counted, and a last error", f)
