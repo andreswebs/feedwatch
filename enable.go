@@ -2,6 +2,7 @@ package feedwatch
 
 import (
 	"context"
+	"io"
 
 	"github.com/andreswebs/feedwatch/core"
 )
@@ -21,6 +22,12 @@ func (r EnableRequest) Validate() error { return nil }
 type EnableResult struct {
 	Head
 	Feed FeedView `json:"feed"`
+}
+
+// RenderText is the optional human-text projection of the same values: the feed
+// as the row list prints for it.
+func (r EnableResult) RenderText(w io.Writer, _ bool) error {
+	return feedTable(r.Feed).Write(w)
 }
 
 // Enable re-enables a disabled feed and resets its failure lifecycle (failure

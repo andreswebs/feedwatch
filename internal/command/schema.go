@@ -3,13 +3,17 @@ package command
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"sort"
 	"strconv"
+	"strings"
 
 	cliv3 "github.com/urfave/cli/v3"
 
 	"github.com/andreswebs/feedwatch"
 	"github.com/andreswebs/feedwatch/internal/terr"
+	"github.com/andreswebs/feedwatch/internal/texttable"
 )
 
 // Schema is the machine-readable description of one command: its
@@ -42,6 +46,26 @@ func (c Schema) MarshalJSON() ([]byte, error) {
 	return json.Marshal(a)
 }
 
+// RenderText prints the contract of one command: its arguments, flags, and exit
+// codes as tables. The output schema stays JSON, since it is a JSON Schema.
+func (c Schema) RenderText(w io.Writer, _ bool) error {
+	args := texttable.Table{Name: "args", Header: []string{"NAME", "VARIADIC"}}
+	for _, a := range c.Args {
+		args.Rows = append(args.Rows, []string{a.Name, strconv.FormatBool(a.Variadic)})
+	}
+	exits := texttable.Table{Name: "exit_codes", Header: []string{"CODE", "MEANING"}}
+	for _, n := range exitCodeUnion([]Schema{c}) {
+		code := strconv.Itoa(n)
+		exits.Rows = append(exits.Rows, []string{code, c.ExitCodes[code]})
+	}
+	if err := texttable.Report(w, []texttable.Field{{Name: "command", Value: c.Command}},
+		args, flagTable("flags", c.Flags), exits); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintf(w, "\noutput_schema: %s\n", c.Output)
+	return err
+}
+
 // ArgSchema describes a single positional argument. Variadic is true for a
 // glob argument that consumes the remaining positionals.
 type ArgSchema struct {
@@ -64,6 +88,23 @@ type FlagSchema struct {
 	// Separator is what splits one value into several, present only on a flag
 	// that splits; a repeatable flag without it takes each value whole.
 	Separator string `json:"separator,omitempty"`
+}
+
+func flagTable(name string, flags []FlagSchema) texttable.Table {
+	t := texttable.Table{
+		Name:   name,
+		Header: []string{"NAME", "ALIASES", "TYPE", "DEFAULT", "SEPARATOR", "ENV", "USAGE"},
+	}
+	for _, f := range flags {
+		def := ""
+		if f.Default != nil {
+			def = fmt.Sprint(f.Default)
+		}
+		t.Rows = append(t.Rows, []string{
+			f.Name, strings.Join(f.Aliases, ", "), f.Type, def, f.Separator, strings.Join(f.Env, ", "), f.Usage,
+		})
+	}
+	return t
 }
 
 // SchemaError describes one entry of the tool-level error inventory: a stable
@@ -110,6 +151,34 @@ func (r SchemaResult) MarshalJSON() ([]byte, error) {
 		a.GlobalFlags = []FlagSchema{}
 	}
 	return json.Marshal(a)
+}
+
+// RenderText prints the tool-level contract, then the contract of each command.
+func (r SchemaResult) RenderText(w io.Writer, _ bool) error {
+	codes := make([]string, len(r.ExitCodes))
+	for i, n := range r.ExitCodes {
+		codes[i] = strconv.Itoa(n)
+	}
+	errs := texttable.Table{Name: "errors", Header: []string{"CODE", "EXIT_CODE", "HINT"}}
+	for _, e := range r.Errors {
+		errs.Rows = append(errs.Rows, []string{e.Code, strconv.Itoa(e.ExitCode), e.Hint})
+	}
+	if err := texttable.Report(w, []texttable.Field{
+		{Name: "tool", Value: r.Tool},
+		{Name: "version", Value: r.Version},
+		{Name: "exit_codes", Value: strings.Join(codes, ", ")},
+	}, flagTable("global_flags", r.GlobalFlags), errs); err != nil {
+		return err
+	}
+	for _, c := range r.Commands {
+		if _, err := fmt.Fprintln(w); err != nil {
+			return err
+		}
+		if err := c.RenderText(w, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // schemaCommand registers the schema subcommand: emit the machine-readable

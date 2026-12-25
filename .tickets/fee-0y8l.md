@@ -1,6 +1,6 @@
 ---
 id: fee-0y8l
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-25T19:44:51Z
@@ -87,3 +87,23 @@ fallback, as `list.go` and `items.go` do, and reuse their table helpers.
 - `make build` is green, and any regenerated golden was reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T19:49:25Z**
+
+Done. `poll`, `check`, `ingest`, `import`, `enable`, `disable`, and `schema` render
+their own text: the scalars, then a table for each list that is not empty. The
+table helper is the leaf package `internal/texttable`, since `internal/output`
+imports the root package.
+
+Beyond the evidence above: `projectedCell`, used by `items --fields`, printed
+enclosures as structs and `fetched_at` in Go's default format. Both are fixed.
+Cells now also collapse line breaks and tabs, which used to break a row.
+
+Decisions: `schema` prints `output_schema` as JSON, because it is a JSON Schema.
+The generic fallback is unchanged and still serves `add`, `rm`, and `migrate`,
+whose values are flat.
+
+Checked with the built binaries from before and after the change: the JSON of 14
+commands is the same, apart from timestamps and the version.

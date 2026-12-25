@@ -2,6 +2,7 @@ package feedwatch
 
 import (
 	"context"
+	"io"
 
 	"github.com/andreswebs/feedwatch/core"
 )
@@ -21,6 +22,12 @@ func (r DisableRequest) Validate() error { return nil }
 type DisableResult struct {
 	Head
 	Feed FeedView `json:"feed"`
+}
+
+// RenderText is the optional human-text projection of the same values: the feed
+// as the row list prints for it.
+func (r DisableResult) RenderText(w io.Writer, _ bool) error {
+	return feedTable(r.Feed).Write(w)
 }
 
 // Disable marks a feed disabled so poll's due selection excludes it. Unlike

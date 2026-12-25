@@ -10,6 +10,7 @@ import (
 	"github.com/andreswebs/feedwatch/core"
 	"github.com/andreswebs/feedwatch/internal/fetch"
 	"github.com/andreswebs/feedwatch/internal/parse"
+	"github.com/andreswebs/feedwatch/internal/texttable"
 	"github.com/andreswebs/feedwatch/store"
 )
 
@@ -92,12 +93,14 @@ func (r IngestResult) Project(fields []string) ProjectedIngestResult {
 		NewItems: r.NewItems,
 		Deduped:  r.Deduped,
 		Items:    projectItems(r.Items, fields),
+		fields:   fields,
 	}
 }
 
 // ProjectedIngestResult is the ingest result envelope when a projection narrows
 // the reported items. Each item is a map of feed_url plus the requested fields;
-// every other key matches IngestResult.
+// every other key matches IngestResult. The unexported fields records the
+// projection order for text rendering.
 type ProjectedIngestResult struct {
 	Head
 	FeedURL  string           `json:"feed_url"`
@@ -106,6 +109,7 @@ type ProjectedIngestResult struct {
 	NewItems int              `json:"new_items"`
 	Deduped  int              `json:"deduped"`
 	Items    []map[string]any `json:"items" jsonschema:"opaque"`
+	fields   []string
 }
 
 // MarshalJSON coalesces items so it always serializes as [] rather than null.
@@ -116,6 +120,33 @@ func (r ProjectedIngestResult) MarshalJSON() ([]byte, error) {
 		a.Items = []map[string]any{}
 	}
 	return json.Marshal(a)
+}
+
+// RenderText is the optional human-text projection of the same values: the
+// counts, then the new items as a table when there are any.
+func (r IngestResult) RenderText(w io.Writer, _ bool) error {
+	return r.report(w, itemTable(r.Items))
+}
+
+// RenderText is IngestResult.RenderText with the projected columns for items.
+func (r ProjectedIngestResult) RenderText(w io.Writer, _ bool) error {
+	return IngestResult{
+		FeedURL:  r.FeedURL,
+		Created:  r.Created,
+		Fetched:  r.Fetched,
+		NewItems: r.NewItems,
+		Deduped:  r.Deduped,
+	}.report(w, projectedItemTable(r.Items, r.fields))
+}
+
+func (r IngestResult) report(w io.Writer, items texttable.Table) error {
+	return texttable.Report(w, []texttable.Field{
+		{Name: "feed_url", Value: r.FeedURL},
+		{Name: "created", Value: r.Created},
+		{Name: "fetched", Value: r.Fetched},
+		{Name: "new_items", Value: r.NewItems},
+		{Name: "deduped", Value: r.Deduped},
+	}, items)
 }
 
 // Ingest records the feed document read from doc against a local feed, decoding,

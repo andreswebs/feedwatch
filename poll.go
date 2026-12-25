@@ -3,11 +3,14 @@ package feedwatch
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/andreswebs/feedwatch/core"
 	"github.com/andreswebs/feedwatch/internal/poll"
+	"github.com/andreswebs/feedwatch/internal/texttable"
 )
 
 // PollRequest selects the feeds to poll. An empty Feeds polls the feeds whose
@@ -145,12 +148,14 @@ func (r PollResult) Project(fields []string) ProjectedPollResult {
 		Renamed:   r.Renamed,
 		Deferred:  r.Deferred,
 		Deferrals: r.Deferrals,
+		fields:    fields,
 	}
 }
 
 // ProjectedPollResult is the poll result envelope when a projection narrows the
 // reported items to a subset of fields. Each item is a map of feed_url plus the
-// requested fields; every other key matches PollResult.
+// requested fields; every other key matches PollResult. The unexported fields
+// records the projection order for text rendering.
 type ProjectedPollResult struct {
 	Head
 	Polled    int               `json:"polled"`
@@ -165,6 +170,7 @@ type ProjectedPollResult struct {
 	Renamed   []core.FeedRename `json:"renamed"`
 	Deferred  int               `json:"deferred"`
 	Deferrals []PollDeferral    `json:"deferrals"`
+	fields    []string
 }
 
 // MarshalJSON coalesces the owned collections so items, failures, renamed,
@@ -185,6 +191,67 @@ func (r ProjectedPollResult) MarshalJSON() ([]byte, error) {
 		a.Deferrals = []PollDeferral{}
 	}
 	return json.Marshal(a)
+}
+
+// RenderText is the optional human-text projection of the same values: the
+// counts, then a table for each list that is not empty.
+func (r PollResult) RenderText(w io.Writer, _ bool) error {
+	return r.report(w, itemTable(r.Items))
+}
+
+// RenderText is PollResult.RenderText with the projected columns for items.
+func (r ProjectedPollResult) RenderText(w io.Writer, _ bool) error {
+	return PollResult{
+		Polled:    r.Polled,
+		Succeeded: r.Succeeded,
+		Failed:    r.Failed,
+		Skipped:   r.Skipped,
+		Fetched:   r.Fetched,
+		NewItems:  r.NewItems,
+		Deduped:   r.Deduped,
+		Failures:  r.Failures,
+		Renamed:   r.Renamed,
+		Deferred:  r.Deferred,
+		Deferrals: r.Deferrals,
+	}.report(w, projectedItemTable(r.Items, r.fields))
+}
+
+func (r PollResult) report(w io.Writer, items texttable.Table) error {
+	failures := texttable.Table{
+		Name:   "failures",
+		Header: []string{"FEED_URL", "CATEGORY", "STATUS", "RETRY_AFTER", "MESSAGE", "HINT"},
+	}
+	for _, f := range r.Failures {
+		failures.Rows = append(failures.Rows, []string{
+			f.FeedURL, string(f.Category), positiveCell(f.Status), positiveCell(f.RetryAfter), f.Message, f.Hint,
+		})
+	}
+	renamed := texttable.Table{Name: "renamed", Header: []string{"FROM", "TO"}}
+	for _, m := range r.Renamed {
+		renamed.Rows = append(renamed.Rows, []string{m.From, m.To})
+	}
+	deferrals := texttable.Table{Name: "deferrals", Header: []string{"FEED_URL", "NEXT_DUE"}}
+	for _, d := range r.Deferrals {
+		deferrals.Rows = append(deferrals.Rows, []string{d.FeedURL, timeCell(d.NextDue)})
+	}
+	return texttable.Report(w, []texttable.Field{
+		{Name: "polled", Value: r.Polled},
+		{Name: "succeeded", Value: r.Succeeded},
+		{Name: "failed", Value: r.Failed},
+		{Name: "skipped", Value: r.Skipped},
+		{Name: "fetched", Value: r.Fetched},
+		{Name: "new_items", Value: r.NewItems},
+		{Name: "deduped", Value: r.Deduped},
+		{Name: "deferred", Value: r.Deferred},
+	}, items, failures, renamed, deferrals)
+}
+
+// positiveCell formats a number that is absent from the JSON when it is zero.
+func positiveCell(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return strconv.Itoa(n)
 }
 
 // ExitCode derives the process exit code from the outcome: 0 when nothing was

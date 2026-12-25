@@ -4,12 +4,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
+	"strconv"
 	"strings"
-	"text/tabwriter"
 
 	"github.com/andreswebs/feedwatch/core"
+	"github.com/andreswebs/feedwatch/internal/texttable"
 )
 
 // ListRequest selects the subscriptions to report. An empty Tags reports every
@@ -135,18 +135,23 @@ func (a *App) List(ctx context.Context, req ListRequest) (ListResult, error) {
 // set, or last error so every column is present; status carries its own word, so no
 // color is needed to convey meaning.
 func (r ListResult) RenderText(w io.Writer, _ bool) error {
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(tw, "URL\tALIAS\tINTERVAL\tTAGS\tSOURCE\tSTATUS\tFAILURES\tRATE LIMITED\tLAST ERROR"); err != nil {
-		return err
+	return feedTable(r.Feeds...).Write(w)
+}
+
+// feedTable is the text form of subscriptions, shared by every command that
+// reports one.
+func feedTable(feeds ...FeedView) texttable.Table {
+	t := texttable.Table{
+		Name:   "feeds",
+		Header: []string{"URL", "ALIAS", "INTERVAL", "TAGS", "SOURCE", "STATUS", "FAILURES", "RATE LIMITED", "LAST ERROR"},
 	}
-	for _, f := range r.Feeds {
-		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%s\n",
-			f.URL, dashIfEmpty(f.Alias), dashIfEmpty(f.Interval), dashIfEmpty(strings.Join(f.Tags, ", ")),
-			f.Source, f.Status, f.Failures, f.RateLimited, dashIfEmpty(f.LastError)); err != nil {
-			return err
-		}
+	for _, f := range feeds {
+		t.Rows = append(t.Rows, []string{
+			f.URL, f.Alias, f.Interval, strings.Join(f.Tags, ", "), f.Source, f.Status,
+			strconv.Itoa(f.Failures), strconv.Itoa(f.RateLimited), f.LastError,
+		})
 	}
-	return tw.Flush()
+	return t
 }
 
 // dashIfEmpty renders an absent optional column as a dash so a text table stays

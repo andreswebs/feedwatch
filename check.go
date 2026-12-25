@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 
 	"github.com/andreswebs/feedwatch/core"
 	"github.com/andreswebs/feedwatch/internal/poll"
+	"github.com/andreswebs/feedwatch/internal/texttable"
 	"github.com/andreswebs/feedwatch/store"
 )
 
@@ -86,6 +88,27 @@ func (r CheckResult) MarshalJSON() ([]byte, error) {
 		a.Deferrals = []CheckDeferral{}
 	}
 	return json.Marshal(a)
+}
+
+// RenderText is the optional human-text projection of the same values: the
+// counts, then a table for each list that is not empty.
+func (r CheckResult) RenderText(w io.Writer, _ bool) error {
+	failures := texttable.Table{Name: "failures", Header: []string{"FEED_URL", "CATEGORY", "STATUS", "MESSAGE", "HINT"}}
+	for _, f := range r.Failures {
+		failures.Rows = append(failures.Rows, []string{
+			f.FeedURL, string(f.Category), positiveCell(f.Status), f.Message, f.Hint,
+		})
+	}
+	deferrals := texttable.Table{Name: "deferrals", Header: []string{"FEED_URL"}}
+	for _, d := range r.Deferrals {
+		deferrals.Rows = append(deferrals.Rows, []string{d.FeedURL})
+	}
+	return texttable.Report(w, []texttable.Field{
+		{Name: "checked", Value: r.Checked},
+		{Name: "passed", Value: r.Passed},
+		{Name: "failed", Value: r.Failed},
+		{Name: "deferred", Value: r.Deferred},
+	}, failures, deferrals)
 }
 
 // ExitCode derives the process exit code from the outcome: 0 when nothing was

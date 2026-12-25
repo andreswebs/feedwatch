@@ -7,10 +7,10 @@ import (
 	"io"
 	"strconv"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"github.com/andreswebs/feedwatch/core"
+	"github.com/andreswebs/feedwatch/internal/texttable"
 )
 
 // ItemsRequest is the filter, projection, sort, and pagination for a query over
@@ -288,21 +288,17 @@ func parseRelativeDuration(s string) (time.Duration, error) {
 // directly. A dash stands in for an absent published time or title so every
 // column is present.
 func (r ItemsResult) RenderText(w io.Writer, _ bool) error {
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(tw, "PUBLISHED\tFEED\tTITLE\tLINK"); err != nil {
-		return err
+	return itemTable(r.Items).Write(w)
+}
+
+// itemTable is the text form of full items, shared by every command that reports
+// them.
+func itemTable(items []core.Item) texttable.Table {
+	t := texttable.Table{Name: "items", Header: []string{"PUBLISHED", "FEED", "TITLE", "LINK"}}
+	for _, it := range items {
+		t.Rows = append(t.Rows, []string{projectedCell(it.PublishedAt), it.FeedURL, it.Title, it.Link})
 	}
-	for _, it := range r.Items {
-		published := "-"
-		if it.PublishedAt != nil {
-			published = it.PublishedAt.Format(time.RFC3339)
-		}
-		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n",
-			published, it.FeedURL, dashIfEmpty(it.Title), dashIfEmpty(it.Link)); err != nil {
-			return err
-		}
-	}
-	return tw.Flush()
+	return t
 }
 
 // RenderText is the optional human-text projection of the same values: a table
@@ -311,26 +307,25 @@ func (r ItemsResult) RenderText(w io.Writer, _ bool) error {
 // fields directly. A dash stands in for an absent or empty value so every column
 // is present.
 func (r ProjectedItemsResult) RenderText(w io.Writer, _ bool) error {
-	cols := append([]string{"feed_url"}, r.fields...)
+	return projectedItemTable(r.Items, r.fields).Write(w)
+}
 
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	header := make([]string, len(cols))
-	for i, c := range cols {
-		header[i] = strings.ToUpper(c)
+// projectedItemTable is the text form of projected items, shared by every
+// command that takes a projection.
+func projectedItemTable(items []map[string]any, fields []string) texttable.Table {
+	cols := append([]string{"feed_url"}, fields...)
+	t := texttable.Table{Name: "items"}
+	for _, c := range cols {
+		t.Header = append(t.Header, strings.ToUpper(c))
 	}
-	if _, err := fmt.Fprintln(tw, strings.Join(header, "\t")); err != nil {
-		return err
-	}
-	for _, row := range r.Items {
-		cells := make([]string, len(cols))
+	for _, it := range items {
+		row := make([]string, len(cols))
 		for i, c := range cols {
-			cells[i] = dashIfEmpty(projectedCell(row[c]))
+			row[i] = projectedCell(it[c])
 		}
-		if _, err := fmt.Fprintln(tw, strings.Join(cells, "\t")); err != nil {
-			return err
-		}
+		t.Rows = append(t.Rows, row)
 	}
-	return tw.Flush()
+	return t
 }
 
 // projectedCell formats a projected field value for the text table.
@@ -344,10 +339,26 @@ func projectedCell(v any) string {
 		if val == nil {
 			return ""
 		}
-		return val.Format(time.RFC3339)
+		return timeCell(*val)
+	case time.Time:
+		return timeCell(val)
 	case []string:
 		return strings.Join(val, ", ")
+	case []core.Enclosure:
+		urls := make([]string, len(val))
+		for i, e := range val {
+			urls[i] = e.URL
+		}
+		return strings.Join(urls, ", ")
 	default:
 		return fmt.Sprintf("%v", val)
 	}
+}
+
+// timeCell formats a time for a text table, and leaves an unset one empty.
+func timeCell(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
 }

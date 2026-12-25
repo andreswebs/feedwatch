@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 
 	"golang.org/x/sync/errgroup"
 
 	"github.com/andreswebs/feedwatch/core"
 	"github.com/andreswebs/feedwatch/internal/opml"
+	"github.com/andreswebs/feedwatch/internal/texttable"
 )
 
 // ImportRequest carries the OPML document to subscribe from and whether each
@@ -52,6 +54,19 @@ func (r ImportResult) MarshalJSON() ([]byte, error) {
 type ImportFail struct {
 	XMLURL string `json:"xmlUrl"`
 	Reason string `json:"reason"`
+}
+
+// RenderText is the optional human-text projection of the same values: the
+// counts, then the entries that failed as a table when there are any.
+func (r ImportResult) RenderText(w io.Writer, _ bool) error {
+	failed := texttable.Table{Name: "failed", Header: []string{"XMLURL", "REASON"}}
+	for _, f := range r.Failed {
+		failed.Rows = append(failed.Rows, []string{f.XMLURL, f.Reason})
+	}
+	return texttable.Report(w, []texttable.Field{
+		{Name: "added", Value: r.Added},
+		{Name: "skipped", Value: r.Skipped},
+	}, failed)
 }
 
 // Import subscribes to every feed in an OPML outline, walking folders at any

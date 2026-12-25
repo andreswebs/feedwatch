@@ -703,3 +703,35 @@ func TestPollFieldsProjectsPartialEnvelope(t *testing.T) {
 		t.Errorf("items = %v, want one row of feed_url and title", env.Items)
 	}
 }
+
+// TestPollTextFormat checks that both envelope shapes reach their own text
+// rendering through the command.
+func TestPollTextFormat(t *testing.T) {
+	for name, tt := range map[string]struct {
+		args []string
+		want string
+	}{
+		"full":      {[]string{"--format", "text", "poll"}, "PUBLISHED  FEED"},
+		"projected": {[]string{"--format", "text", "poll", "--fields", "title"}, "FEED_URL                    TITLE"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, fetcher, parser, clk := newPollDoubles(t)
+			good, bad := "https://a.example/feed.xml", "https://b.example/feed.xml"
+			seedDueFeed(t, st, good)
+			seedDueFeed(t, st, bad)
+			fetcher.Register(good, okResult())
+			parser.Register(good, core.ParsedFeed{Items: []core.Item{{GUID: "a1", Title: "Item A"}}})
+
+			res := runPoll(t, st, fetcher, parser, clk, tt.args...)
+
+			for _, want := range []string{"failed: 1\n", tt.want, "Item A", "\nfailures:\nFEED_URL", bad} {
+				if !strings.Contains(res.out, want) {
+					t.Errorf("text is missing %q:\n%s", want, res.out)
+				}
+			}
+			if m := rawGoValue.FindString(res.out); m != "" {
+				t.Errorf("text has a raw Go value %q:\n%s", m, res.out)
+			}
+		})
+	}
+}

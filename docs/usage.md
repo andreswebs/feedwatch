@@ -97,8 +97,8 @@ error (exit 64).
   version, an integer bumped on breaking shape changes) and `ok` (a boolean),
   followed by the command-specific payload. Collections in the payload never
   serialize as `null`: an absent list is always `[]`. `--format text` switches to
-  terminal-friendly tables (which omit the head); `--format json` is the default
-  and may be stated explicitly.
+  terminal-friendly tables (which omit the head, and an empty list when the result
+  has other content); `--format json` is the default and may be stated explicitly.
 - stderr carries three distinguishable kinds of JSON object, and a consumer tells
   them apart by which key is present, without inspecting a value:
   - the **error envelope** (`ok: false` plus an `error` object), emitted at most

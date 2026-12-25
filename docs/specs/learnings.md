@@ -3612,3 +3612,16 @@ one.
   therefore leave `RetryAfter` at zero; the wait is dropped on purpose.
 - `RemediationHint` still takes a status. A caller passes 429 for a rate-limited
   403 instead of the function learning about waits.
+
+## fee-0y8l: nested values in text output
+
+- This replaces the "Text mode untouched" note under fee-e1s2: results that hold
+  lists of structs now render their own text.
+- The table helper is the leaf package `internal/texttable`. It cannot live in
+  `internal/output`, which imports the root package whose result types need it.
+- Text needs the projection order, which a map of fields loses, so the projected
+  poll and ingest results carry it unexported, as the items result already did.
+- Cells collapse whitespace. A title or an error message with a line break or a tab
+  would otherwise end the row or shift its columns.
+- `projectedCell` had the same defect as the generic fallback for enclosures and
+  for `fetched_at`, the one projected time that is not a pointer.
