@@ -1,6 +1,6 @@
 ---
 id: fee-9ayl
-status: open
+status: closed
 deps: [fee-ktbs]
 links: []
 created: 2026-12-24T21:43:15Z
@@ -131,3 +131,17 @@ and record the changed file count in the close note.
 - `make build` is green, goldens regenerated and reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:25:00Z**
+
+Done. `Check` runs on `poll.RunLanes`; the envelope gains `deferred`,
+`deferrals`, and `hint` on failures.
+
+Behavior changes for the changelog (`fee-ep6c`): feeds of one site are checked
+one at a time with the per-host delay between them, so a check over many feeds
+of one site takes longer; and an interrupted check omits the feeds it did not
+reach instead of reporting them as failures.
+
+Goldens changed: 2 (`schema/check.stdout`, `schema/all.stdout`).

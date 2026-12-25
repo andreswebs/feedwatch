@@ -3497,3 +3497,12 @@ one.
   remedies still produces hints, and a 429 hint can state the due time.
 - `retry_after` rounds up and is at least 1 for a rate-limited feed, since
   `omitempty` would drop a zero.
+
+## fee-9ayl: check on the lane runner
+
+- `checked` now counts the feeds requested rather than the feeds selected, so
+  `checked == passed + failed` holds beside deferrals. An interrupted check
+  therefore omits the feeds it never reached, as `poll` does, where it used to
+  report each of them as a failure.
+- `failureHint` in the root package is the one rule for a failure's hint, shared
+  by the `poll` and `check` envelopes.

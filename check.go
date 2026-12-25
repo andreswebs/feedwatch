@@ -5,9 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"golang.org/x/sync/errgroup"
-
 	"github.com/andreswebs/feedwatch/core"
+	"github.com/andreswebs/feedwatch/internal/poll"
 	"github.com/andreswebs/feedwatch/store"
 )
 
@@ -43,32 +42,48 @@ func (r CheckRequest) filter() (core.ListFilter, error) {
 
 // CheckFailure is one failed feed in the check envelope: the feed URL, its
 // error category, the HTTP status when the category is http (omitted
-// otherwise), and the human detail of the failure (always present).
+// otherwise), and the human detail of the failure (always present). Hint names
+// the setting to change when the failure has a specific remedy.
 type CheckFailure struct {
 	FeedURL  string        `json:"feed_url"`
 	Category core.Category `json:"category"`
 	Status   int           `json:"status,omitempty"`
 	Message  string        `json:"message"`
+	Hint     string        `json:"hint,omitempty"`
+}
+
+// CheckDeferral is one feed that was not requested, because its site had refused
+// an earlier request of the same check.
+type CheckDeferral struct {
+	FeedURL string `json:"feed_url"`
 }
 
 // CheckResult is the check result envelope: how many feeds were checked, how
 // many passed, how many failed, and one entry per failed feed. The passing
 // count is named passed rather than ok to avoid colliding with the head's ok
-// boolean. failures is always present, empty ([]) when nothing failed.
+// boolean. checked counts the feeds actually requested; a deferred feed is in no
+// other count and does not affect the exit code. failures and deferrals are
+// always present, empty ([]) when there are none.
 type CheckResult struct {
 	Head
-	Checked  int            `json:"checked"`
-	Passed   int            `json:"passed"`
-	Failed   int            `json:"failed"`
-	Failures []CheckFailure `json:"failures"`
+	Checked   int             `json:"checked"`
+	Passed    int             `json:"passed"`
+	Failed    int             `json:"failed"`
+	Failures  []CheckFailure  `json:"failures"`
+	Deferred  int             `json:"deferred"`
+	Deferrals []CheckDeferral `json:"deferrals"`
 }
 
-// MarshalJSON coalesces failures so it always serializes as [] rather than null.
+// MarshalJSON coalesces failures and deferrals so each always serializes as []
+// rather than null.
 func (r CheckResult) MarshalJSON() ([]byte, error) {
 	type alias CheckResult
 	a := alias(r)
 	if a.Failures == nil {
 		a.Failures = []CheckFailure{}
+	}
+	if a.Deferrals == nil {
+		a.Deferrals = []CheckDeferral{}
 	}
 	return json.Marshal(a)
 }
@@ -86,9 +101,12 @@ func (r CheckResult) ExitCode() int {
 	return 3
 }
 
-// Check fetches and parses each targeted feed concurrently and reports which
-// ones are unusable, writing nothing: no items are stored and no feed's failure
-// lifecycle advances, so it is the safe way to probe subscriptions.
+// Check fetches and parses each targeted feed and reports which ones are
+// unusable, writing nothing: no items are stored and no feed's failure lifecycle
+// advances, so it is the safe way to probe subscriptions. It is as polite as
+// Poll: sites are checked concurrently, but the feeds of one site one at a time
+// with the per-host delay between them, and once a site rate limits the check
+// its remaining feeds are reported in Deferrals.
 //
 // A named feed that is not subscribed is a hard failure that aborts the whole
 // check, since the caller asked about a feed that does not exist. A fetch or
@@ -115,27 +133,27 @@ func (a *App) Check(ctx context.Context, req CheckRequest) (CheckResult, error) 
 	}
 
 	// Position-indexed slots keep the failures in feed-selection order however
-	// the workers interleave.
+	// the lanes interleave.
+	checked := make([]bool, len(feeds))
 	feedErrs := make([]*core.FeedError, len(feeds))
-	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(a.cfg.Concurrency)
-	for i, f := range feeds {
-		g.Go(func() error {
-			res, err := fetcher.Fetch(gctx, core.FetchRequest{URL: f.URL})
-			if err != nil {
-				feedErrs[i] = checkFeedError(f.URL, err)
-				return nil
-			}
-			if _, err := parser.Parse(gctx, res.Body, f.URL); err != nil {
-				feedErrs[i] = checkFeedError(f.URL, err)
-			}
-			return nil
-		})
-	}
-	_ = g.Wait()
+	lanes := poll.Lanes{Concurrency: a.cfg.Concurrency, PerHostDelay: a.cfg.PerHostDelay, Warn: a.warnf}
+	deferrals := poll.RunLanes(ctx, lanes, feeds, func(ctx context.Context, i int, f core.Feed) poll.Verdict {
+		checked[i] = true
+		res, err := fetcher.Fetch(ctx, core.FetchRequest{URL: f.URL})
+		if err == nil {
+			_, err = parser.Parse(ctx, res.Body, f.URL)
+		}
+		if err != nil {
+			feedErrs[i] = checkFeedError(f.URL, err)
+		}
+		return poll.VerdictFor(res, feedErrs[i])
+	})
 
-	res := CheckResult{Head: OKHead(), Checked: len(feeds)}
-	for _, fe := range feedErrs {
+	res := CheckResult{Head: OKHead(), Deferred: len(deferrals)}
+	for i, fe := range feedErrs {
+		if checked[i] {
+			res.Checked++
+		}
 		if fe == nil {
 			continue
 		}
@@ -145,7 +163,11 @@ func (a *App) Check(ctx context.Context, req CheckRequest) (CheckResult, error) 
 			Category: fe.Category,
 			Status:   fe.Status,
 			Message:  fe.Detail(),
+			Hint:     failureHint(fe, nil),
 		})
+	}
+	for _, d := range deferrals {
+		res.Deferrals = append(res.Deferrals, CheckDeferral{FeedURL: d.Feed.URL})
 	}
 	res.Passed = res.Checked - res.Failed
 	return res, nil

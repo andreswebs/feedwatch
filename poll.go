@@ -277,9 +277,7 @@ func shapePollResult(result poll.Result, feedErrs []*core.FeedError, now time.Ti
 	}
 }
 
-// shapePollFailure renders one feed's failure. The hint is derived from the
-// status first, so it is present with a caller-supplied Fetcher too, and can
-// state when a rate-limited feed is next due.
+// shapePollFailure renders one feed's failure.
 func shapePollFailure(fe *core.FeedError, retryAt map[string]time.Time, now time.Time) PollFailure {
 	f := PollFailure{
 		FeedURL:  fe.FeedURL,
@@ -292,11 +290,19 @@ func shapePollFailure(fe *core.FeedError, retryAt map[string]time.Time, now time
 		nextDue = &at
 		f.RetryAfter = max(1, int(poll.WaitSeconds(at.Sub(now))))
 	}
-	if fe.Category == core.CatHTTP {
-		f.Hint = core.RemediationHint(fe.Status, nextDue)
-	}
-	if f.Hint == "" {
-		f.Hint = fe.Remedy
-	}
+	f.Hint = failureHint(fe, nextDue)
 	return f
+}
+
+// failureHint returns the specific remedy for a feed's failure, or "" when it
+// has none. It is derived from the status first, so it is present with a
+// caller-supplied Fetcher too, and can state when a rate-limited feed is next
+// due.
+func failureHint(fe *core.FeedError, nextDue *time.Time) string {
+	if fe.Category == core.CatHTTP {
+		if hint := core.RemediationHint(fe.Status, nextDue); hint != "" {
+			return hint
+		}
+	}
+	return fe.Remedy
 }
