@@ -1,6 +1,6 @@
 ---
 id: fee-3mmh
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-24T21:43:14Z
@@ -154,3 +154,11 @@ Generators implement `quick.Generator` for token names and printable values.
 - `make build` is green.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:06:27Z**
+
+Added `core/headers.go` (`Secret`, `Header`, `HostHeader`, `HeaderSet`, `ParseHeader`, `ParseHostHeader`, `Validate`, `For`, `MergeHeaders`) with Properties 10 to 13 and an example table asserting that no error repeats a value. The usage-error helper in `core/tags.go` is renamed `usageErr` and shared.
+
+For the next person: a duplicate name inside one source resolves to its last entry. `Secret` cannot redact `%p` (go vet rejects it) or a `encoding/json` map key; both are documented on the type and in the learnings. Non-ASCII value bytes are accepted, wider than the grammar's `VCHAR`.

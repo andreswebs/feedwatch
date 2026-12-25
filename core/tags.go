@@ -46,11 +46,11 @@ func ValidateTags(tags []string) error {
 	for _, t := range tags {
 		switch {
 		case strings.TrimSpace(t) == "":
-			return tagUsageErr("tag must not be empty, got " + strconv.Quote(t))
+			return usageErr("tag must not be empty, got " + strconv.Quote(t))
 		case strings.Contains(t, ","):
-			return tagUsageErr("tag must not contain a comma, got " + strconv.Quote(t))
+			return usageErr("tag must not contain a comma, got " + strconv.Quote(t))
 		case strings.ContainsFunc(t, unicode.IsSpace):
-			return tagUsageErr("tag must not contain whitespace, got " + strconv.Quote(t))
+			return usageErr("tag must not contain whitespace, got " + strconv.Quote(t))
 		}
 	}
 	return nil
@@ -65,14 +65,14 @@ func ParseTagMatch(s string) (TagMatch, error) {
 	case MatchAny:
 		return MatchAny, nil
 	default:
-		return "", tagUsageErr("match must be 'all' or 'any', got " + strconv.Quote(s))
+		return "", usageErr("match must be 'all' or 'any', got " + strconv.Quote(s))
 	}
 }
 
-// tagUsageErr builds the usage-category error this file reports. The root
+// usageErr builds the usage-category error this file reports. The root
 // package's usageErr helper is not importable from core, so the FeedError is
 // built directly.
-func tagUsageErr(msg string) error {
+func usageErr(msg string) error {
 	return &FeedError{Category: CatUsage, Message: msg, Err: ErrUsage}
 }
 

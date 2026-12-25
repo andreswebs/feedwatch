@@ -3366,3 +3366,20 @@ one.
   A Go-side post-migration hook was judged not worth it pre-1.0.
 - Not added to `--search`: summary-only feeds already put the description in
   `content_html`, and for full-content feeds the summary is a truncated copy.
+
+## fee-3mmh: HeaderSet and Secret
+
+- `core.Secret` is a string kind, and two standard-library paths read a string
+  kind before looking at its methods, so no method can redact them. `fmt`
+  handles `%p` ahead of `Formatter` and prints `%!p(core.Secret=<value>)`;
+  `go vet` rejects that verb, and vet is part of the gate. `encoding/json`
+  writes a string-kind map key raw, ignoring `MarshalText`. Never use a
+  `Secret` as a map key.
+- Parse errors never repeat any part of a malformed entry, including the part
+  read as the host. An entry given to `--host-header` without its host, such as
+  `Authorization: Basic <base64>=`, splits at the base64 padding, so the "host"
+  is the credential.
+- Header values reject control characters other than tab, which is the rule
+  `net/http` applies when sending. Non-ASCII bytes pass, although the grammar in
+  the design says `VCHAR`: the transport accepts them and rejecting them would
+  refuse a working header.
