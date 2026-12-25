@@ -25,6 +25,11 @@ const (
 	defaultRetryBackoff   = 500 * time.Millisecond
 )
 
+// acceptHeader prefers the feed media types. The trailing wildcard keeps servers
+// from refusing the HTML pages discover requests through the same client.
+const acceptHeader = "application/atom+xml, application/rss+xml, application/feed+json, " +
+	"application/json;q=0.9, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.8"
+
 // Client is a Fetcher that retrieves feeds over a configured net/http
 // transport, decoding response bodies to UTF-8. Conditional GET, the SSRF
 // guard, and retry are layered onto this base client by their own components;
@@ -39,6 +44,7 @@ type Client struct {
 	allowPrivate   bool
 	retryAttempts  int
 	retryBackoff   time.Duration
+	headers        core.HeaderSet
 	resolve        resolver
 	checkRedirect  func(req *http.Request, via []*http.Request) error
 	sleep          func(ctx context.Context, d time.Duration) error
@@ -163,7 +169,7 @@ func New(opts ...Option) (*Client, error) {
 		proxyFn = http.ProxyURL(u)
 	}
 
-	transport := &http.Transport{
+	var transport http.RoundTripper = &http.Transport{
 		Proxy:                 proxyFn,
 		DialContext:           (&net.Dialer{Timeout: f.connectTimeout}).DialContext,
 		ForceAttemptHTTP2:     true,
@@ -172,6 +178,10 @@ func New(opts ...Option) (*Client, error) {
 		TLSHandshakeTimeout:   f.connectTimeout,
 		ExpectContinueTimeout: time.Second,
 		TLSClientConfig:       tlsConfig,
+	}
+
+	if len(f.headers.Global)+len(f.headers.Host) > 0 {
+		transport = &headerTransport{base: transport, set: f.headers}
 	}
 
 	f.client = &http.Client{
@@ -246,6 +256,7 @@ func (f *Client) attempt(ctx context.Context, req core.FetchRequest) (core.Fetch
 		return core.FetchResult{}, core.NetworkErr(req.URL, err)
 	}
 	httpReq.Header.Set("User-Agent", f.userAgent)
+	httpReq.Header.Set("Accept", acceptHeader)
 	if req.ETag != "" {
 		httpReq.Header.Set("If-None-Match", req.ETag)
 	}

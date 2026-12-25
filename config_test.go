@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,6 +73,18 @@ func TestValidateRejectsBadRanges(t *testing.T) {
 				t.Errorf("errors.Is(err, core.ErrConfig) = false, want true; err = %v", err)
 			}
 		})
+	}
+}
+
+func TestValidateRejectsUnscopedCredentialAsUsageError(t *testing.T) {
+	c := feedwatch.Defaults()
+	c.Headers.Global = []core.Header{{Name: "Cookie", Value: "session=t0ken"}}
+	err := c.Validate()
+	if !errors.Is(err, core.ErrUsage) || errors.Is(err, core.ErrConfig) {
+		t.Fatalf("Validate() = %v, want a usage error", err)
+	}
+	if strings.Contains(err.Error(), "t0ken") {
+		t.Errorf("error repeats the header value: %v", err)
 	}
 }
 

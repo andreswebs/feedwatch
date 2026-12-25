@@ -163,6 +163,7 @@ func (a *App) resolveFetcher() (Fetcher, error) {
 		fetch.WithCABundle(a.cfg.CABundle),
 		fetch.WithAllowPrivate(a.cfg.AllowPrivate),
 		fetch.WithRetry(a.cfg.RetryAttempts, 0),
+		fetch.WithHeaders(a.cfg.Headers),
 	)
 	if err != nil {
 		return nil, err

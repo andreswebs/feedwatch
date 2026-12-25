@@ -1,6 +1,6 @@
 ---
 id: fee-nkfh
-status: open
+status: closed
 deps: [fee-3mmh]
 links: []
 created: 2026-12-24T21:43:15Z
@@ -137,3 +137,11 @@ the same client (6.3).
 - `make build` is green.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:10:25Z**
+
+Added `internal/fetch/headers.go` (`WithHeaders`, `headerTransport`), the `Accept` header, and `Config.Headers`, validated by `Config.Validate` and passed through `resolveFetcher`. With an empty set the transport is not wrapped and requests change only by `Accept`; a test pins the exact header map. Two-server redirect tests cover both scopes. No golden changed.
+
+For the next person: a configured `Accept-Encoding` disables the transport's transparent decompression and is not on the forbidden list in Requirement 8.10; raised for the owner, not changed here.

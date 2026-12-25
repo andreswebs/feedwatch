@@ -17,24 +17,25 @@ import (
 // CLI overlays flags and environment on top of Defaults, with precedence flags
 // > env > defaults); no library package parses flags or environment.
 type Config struct {
-	Store            string        // FEEDWATCH_DB: filesystem path or postgres:// DSN
-	UserAgent        string        // FEEDWATCH_USER_AGENT
-	DefaultInterval  time.Duration // default poll interval
-	Concurrency      int           // worker pool size
-	ConnectTimeout   time.Duration // dial deadline
-	Timeout          time.Duration // overall per-feed deadline
-	PerHostDelay     time.Duration // politeness delay between same-host requests
-	RetryAttempts    int           // in-call transient retry attempts
-	FailureThreshold int           // consecutive failures before auto-disable
-	MaxBackoff       time.Duration // ceiling for failure backoff
-	MinTLS           uint16        // minimum TLS version, e.g. tls.VersionTLS12
-	Proxy            string        // outbound HTTP proxy URL
-	CABundle         string        // path to a custom CA bundle
-	AllowPrivate     bool          // allow redirects into private address space
-	Format           string        // "json" | "text"
-	NoColor          bool          // disable color in text format
-	LogLevel         slog.Level    // slog level for stderr logs
-	Quiet            bool          // raise the log floor to errors only
+	Store            string         // FEEDWATCH_DB: filesystem path or postgres:// DSN
+	UserAgent        string         // FEEDWATCH_USER_AGENT
+	DefaultInterval  time.Duration  // default poll interval
+	Concurrency      int            // worker pool size
+	ConnectTimeout   time.Duration  // dial deadline
+	Timeout          time.Duration  // overall per-feed deadline
+	PerHostDelay     time.Duration  // politeness delay between same-host requests
+	RetryAttempts    int            // in-call transient retry attempts
+	FailureThreshold int            // consecutive failures before auto-disable
+	MaxBackoff       time.Duration  // ceiling for failure backoff
+	MinTLS           uint16         // minimum TLS version, e.g. tls.VersionTLS12
+	Proxy            string         // outbound HTTP proxy URL
+	CABundle         string         // path to a custom CA bundle
+	AllowPrivate     bool           // allow redirects into private address space
+	Format           string         // "json" | "text"
+	NoColor          bool           // disable color in text format
+	LogLevel         slog.Level     // slog level for stderr logs
+	Quiet            bool           // raise the log floor to errors only
+	Headers          core.HeaderSet // extra request headers, global and host-scoped
 }
 
 // DefaultUserAgent is sent when no user agent is configured.
@@ -89,7 +90,8 @@ func Defaults() Config {
 
 // Validate reports whether the resolved configuration is usable. A failure
 // wraps core.ErrConfig so the boundary can classify it with errors.Is and map
-// it to exit 78 (EX_CONFIG).
+// it to exit 78 (EX_CONFIG), except that an unusable header is a usage error
+// wrapping core.ErrUsage.
 func (c Config) Validate() error {
 	if c.Concurrency < 1 {
 		return fmt.Errorf("%w: concurrency must be at least 1, got %d", core.ErrConfig, c.Concurrency)
@@ -105,7 +107,7 @@ func (c Config) Validate() error {
 	default:
 		return fmt.Errorf("%w: unknown format %q, want json or text", core.ErrConfig, c.Format)
 	}
-	return nil
+	return c.Headers.Validate()
 }
 
 // StorePath resolves the store location this configuration selects. A non-empty

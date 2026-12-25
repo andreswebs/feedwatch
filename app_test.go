@@ -1,7 +1,9 @@
 package feedwatch_test
 
 import (
+	"context"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -96,5 +98,40 @@ func TestCloseIsIdempotentAndSparesInjectedStore(t *testing.T) {
 	}
 	if injected.closes != 0 {
 		t.Errorf("injected store Close called %d times, want 0", injected.closes)
+	}
+}
+
+// TestAppSendsConfiguredHeaders pins that an embedding program sets request
+// headers through Config alone, over the shipped fetcher.
+func TestAppSendsConfiguredHeaders(t *testing.T) {
+	srv := testsupport.NewFeedServer()
+	t.Cleanup(srv.Close)
+	srv.Register("/feed", testsupport.Endpoint{Body: `<rss version="2.0"><channel><title>Blog</title></channel></rss>`})
+	target := srv.URL("/feed")
+	u, err := url.Parse(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := feedwatch.Defaults()
+	cfg.Headers = core.HeaderSet{
+		Global: []core.Header{{Name: "X-Probe", Value: "g"}},
+		Host: []core.HostHeader{
+			{Host: u.Host, Header: core.Header{Name: "Authorization", Value: "Bearer t0ken"}},
+			{Host: "other.example", Header: core.Header{Name: "X-Other", Value: "o"}},
+		},
+	}
+	app, err := feedwatch.New(cfg, feedwatch.WithStore(testsupport.NewInMemoryStore(nil)))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	t.Cleanup(func() { _ = app.Close() })
+
+	if _, err := app.Add(context.Background(), feedwatch.AddRequest{URL: target}); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	got := srv.LastRequest("/feed")
+	if got.Get("X-Probe") != "g" || got.Get("Authorization") != "Bearer t0ken" || got.Get("X-Other") != "" {
+		t.Errorf("request headers = %v, want the global and this host's headers only", got)
 	}
 }

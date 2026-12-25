@@ -3404,3 +3404,13 @@ one.
   would read as "no hint" and retry immediately.
 - `attempt` returns the rate-limit data on its result for every status, so the
   retry loop needs no second return value.
+
+## fee-nkfh: header transport
+
+- Configured headers are applied below `http.Client`, on a clone of each hop's
+  request. `net/http` copies the headers of the *original* request onto a
+  redirected one, so anything set there would have to be stripped per hop; a
+  header that was never on it cannot follow a redirect.
+- `Config.Validate` returns a header failure unchanged, a usage error (exit 64)
+  among checks that otherwise wrap `core.ErrConfig` (exit 78), as Requirements
+  8.9 and 8.10 ask.
