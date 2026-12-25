@@ -1,6 +1,6 @@
 ---
 id: fee-ep6c
-status: open
+status: closed
 deps: [fee-tdf9]
 links: []
 created: 2026-12-24T21:43:15Z
@@ -185,3 +185,26 @@ site-specific naming).
 - Every touched Markdown file passes `markdownlint-cli2` with the project
   config.
 - `make build` is green (the fixture server changed).
+
+## Notes
+
+**2026-12-25T11:41:15Z**
+
+Done: `docs/usage.md`, `docs/library.md`, `CHANGELOG.md`, `README.md`, `AGENTS.md`,
+and `docs/specs/004-improvements/manual-qa.md`. `docs/cli-design.md` also changed,
+only its command and exit-code tables, which would have contradicted the guide.
+
+Fixture server: new routes `/throttled/`, `/budget/`, and `/protected/`, and the log
+now shows request headers. The redirect to a second host needs no new listener:
+`localhost` and `127.0.0.1` are two sites on one server.
+
+Every example comes from the built binary, except that long item lists are
+shortened with `...`. All cases of the QA plan were extracted from the document and
+run; every result matched, including the upgrade of a store made by `v0.0.8`. That
+was an automated dry run, not the manual sign-off, which belongs to the QA gate.
+
+Defect found and fixed in an earlier ticket's code (`fee-xhf5`): `next_due` was
+printed in the local time zone instead of UTC. Committed separately.
+
+Added `ExampleApp_Ingest` and `ExampleConfig_headers`, since the library guide
+promises a compiling example behind each snippet.

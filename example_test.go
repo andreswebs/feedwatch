@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/andreswebs/feedwatch"
 	"github.com/andreswebs/feedwatch/core"
@@ -76,6 +77,60 @@ func ExampleApp_Poll() {
 		fmt.Printf("%s\t%s\n", item.Title, item.Link)
 	}
 	fmt.Printf("polled %d, new %d, failed %d\n", res.Polled, res.NewItems, res.Failed)
+}
+
+// ExampleApp_Ingest records a feed document the program already has. Nothing is
+// requested, so the identifier may be any absolute URI.
+func ExampleApp_Ingest() {
+	dir, err := os.MkdirTemp("", "feedwatch-example")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+
+	cfg := feedwatch.Defaults()
+	cfg.Store = filepath.Join(dir, "feedwatch.db")
+	app, err := feedwatch.New(cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer func() { _ = app.Close() }()
+
+	const doc = `<rss version="2.0"><channel><title>Notes</title>
+<item><guid isPermaLink="false">1</guid><title>First note</title></item>
+</channel></rss>`
+	req := feedwatch.IngestRequest{Feed: "urn:example:notes", Create: true, Alias: "notes"}
+	for range 2 {
+		res, err := app.Ingest(context.Background(), req, strings.NewReader(doc))
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("created: %t, new items: %d\n", res.Created, res.NewItems)
+	}
+
+	// Output:
+	// created: true, new items: 1
+	// created: false, new items: 0
+}
+
+// ExampleConfig_headers sends a credential to one host only. Printing the
+// configuration does not reveal it.
+func ExampleConfig_headers() {
+	cfg := feedwatch.Defaults()
+	cfg.Headers = core.HeaderSet{
+		Global: []core.Header{{Name: "Accept-Language", Value: "en"}},
+		Host: []core.HostHeader{{
+			Host:   "feeds.example.org",
+			Header: core.Header{Name: "Authorization", Value: core.Secret("Bearer " + os.Getenv("FEED_TOKEN"))},
+		}},
+	}
+	if err := cfg.Validate(); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(cfg.Headers.Host[0].Name, cfg.Headers.Host[0].Value)
+
+	// Output:
+	// Authorization [redacted]
 }
 
 // ExampleApp_Items queries stored history with a time window and a field

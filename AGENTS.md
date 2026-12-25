@@ -27,9 +27,11 @@ Load these on demand for the task at hand:
 | Ticket workflow and Markdown rules     | [docs/tickets.md](docs/tickets.md)           |
 | Design rationale and architecture      | [docs/cli-design.md](docs/cli-design.md)     |
 | Functional requirements (EARS)         | [docs/specs/001-initial-implementation/requirements.md](docs/specs/001-initial-implementation/requirements.md) |
+| Rate limits, headers, and local feeds (EARS) | [docs/specs/004-improvements/requirements.md](docs/specs/004-improvements/requirements.md) |
 | CLI usage reference (commands, flags)  | [docs/usage.md](docs/usage.md)               |
 | Embedding the library (public API)     | [docs/library.md](docs/library.md)           |
 | Manual QA plan (full CLI surface)      | [docs/specs/001-initial-implementation/manual-qa.md](docs/specs/001-initial-implementation/manual-qa.md)       |
+| Manual QA plan (rate limits, headers, local feeds) | [docs/specs/004-improvements/manual-qa.md](docs/specs/004-improvements/manual-qa.md) |
 | Implementation learnings, newest last  | [docs/specs/learnings.md](docs/specs/learnings.md)       |
 
 When you solve a non-obvious problem or make a design decision during a ticket,

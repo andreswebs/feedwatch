@@ -253,3 +253,63 @@ func TestContentType(t *testing.T) {
 		}
 	}
 }
+
+func get(t *testing.T, target string, header ...string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
+	rec := httptest.NewRecorder()
+	newMux().ServeHTTP(rec, req)
+	return rec
+}
+
+func TestThrottledRefusesWithAHint(t *testing.T) {
+	for target, want := range map[string]http.Header{
+		"/throttled/a": {"X-Ratelimit-Reset": {"60"}},
+		"/throttled/a?reset=5&header=RateLimit-Reset":    {"Ratelimit-Reset": {"5"}},
+		"/throttled/a?header=Retry-After&reset=nonsense": {"Retry-After": {"nonsense"}},
+		"/throttled/a?header=":                           {},
+	} {
+		rec := get(t, target)
+		if rec.Code != http.StatusTooManyRequests {
+			t.Errorf("%s: status = %d, want 429", target, rec.Code)
+		}
+		for _, name := range []string{"Retry-After", "Ratelimit-Reset", "X-Ratelimit-Reset"} {
+			if got := rec.Header().Get(name); got != want.Get(name) {
+				t.Errorf("%s: %s = %q, want %q", target, name, got, want.Get(name))
+			}
+		}
+	}
+}
+
+func TestBudgetServesTheFixtureWithItsRemainder(t *testing.T) {
+	rec := get(t, "/budget/rss20.xml?reset=45")
+	if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+		t.Fatalf("status = %d, %d bytes, want the fixture", rec.Code, rec.Body.Len())
+	}
+	if rem, reset := rec.Header().Get("X-RateLimit-Remaining"), rec.Header().Get("X-RateLimit-Reset"); rem != "0" || reset != "45" {
+		t.Errorf("remaining/reset = %q/%q, want 0/45", rem, reset)
+	}
+	if rem := get(t, "/budget/rss20.xml?remaining=7").Header().Get("X-RateLimit-Remaining"); rem != "7" {
+		t.Errorf("remaining = %q, want 7", rem)
+	}
+}
+
+func TestProtectedNeedsTheHeader(t *testing.T) {
+	for _, tt := range []struct {
+		target string
+		header []string
+		want   int
+	}{
+		{"/protected/rss20.xml", nil, http.StatusUnauthorized},
+		{"/protected/rss20.xml", []string{"Authorization", "Bearer x"}, http.StatusOK},
+		{"/protected/rss20.xml?header=X-Token", []string{"Authorization", "Bearer x"}, http.StatusUnauthorized},
+		{"/protected/rss20.xml?header=X-Token", []string{"X-Token", "x"}, http.StatusOK},
+	} {
+		if got := get(t, tt.target, tt.header...).Code; got != tt.want {
+			t.Errorf("%s with %q: status = %d, want %d", tt.target, tt.header, got, tt.want)
+		}
+	}
+}

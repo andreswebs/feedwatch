@@ -22,6 +22,7 @@ feedwatch exposes a flat set of verb subcommands with no nesting:
 | `list`             | List subscriptions with status, alias, tags, failure count, last error. |
 | `poll [feed...]`   | Poll due feeds (or the named feeds), report new items, update state.     |
 | `check [feed...]`  | Validate reachability and parseability without storing or updating state. |
+| `ingest <feed>`    | Record a feed document the caller supplies, without any request.         |
 | `items`            | Query stored item history with filters, ordering, and pagination.        |
 | `prune`            | Trim stored item history by age and/or per-feed count, preserving dedup. |
 | `discover <url>`   | Read-only: list candidate feeds autodiscovered or probed from a URL.     |
@@ -46,10 +47,10 @@ the `tag` command, and every selecting command (`list`, `poll`, `check`, `items`
 | `--tag <name>`    | Tag to select (repeatable, or comma-separated); all feeds when omitted.     |
 | `--match <mode>`  | `all` (default): the feed carries every named tag. `any`: at least one.     |
 
-`[]string` flags accept both the repeated and the comma-separated spelling, and
-the two parse to identical values, so `--tag ai --tag agents` and
-`--tag ai,agents` are the same selection. **`--match` is the only carrier of
-AND/OR semantics**; the spelling of `--tag` carries none.
+`--tag` accepts both the repeated and the comma-separated spelling, and the two
+parse to identical values, so `--tag ai --tag agents` and `--tag ai,agents` are
+the same selection. **`--match` is the only carrier of AND/OR semantics**; the
+spelling of `--tag` carries none.
 
 Tags are canonicalized on every write: trimmed, lowercased, deduplicated, and
 stored sorted, so `--tag AI` and `--tag ai` name the same lane. A tag that is
@@ -66,6 +67,27 @@ feedwatch list --tag ai --tag agents        # feeds carrying both tags
 feedwatch list --tag ai,agents              # identical to the line above
 feedwatch list --tag ai,agents --match any  # feeds carrying either tag
 ```
+
+### Repeatable flags
+
+A flag that can be given more than once is one of two kinds. Help output and the
+command reference below mark each one.
+
+| Kind     | Marked as                         | A comma                | Flags                                                                 |
+| -------- | --------------------------------- | ---------------------- | --------------------------------------------------------------------- |
+| List     | "repeatable, or comma-separated"  | separates two values   | `--tag`, `--fields`, and `--add`, `--remove`, `--set` on `tag`        |
+| Verbatim | "repeatable"                      | is part of the value   | `--feed` on `items`, and the global `--header` and `--host-header`    |
+
+A verbatim flag takes each occurrence whole, so a feed URL or a header value that
+contains a comma works as written, and two feeds need two flags:
+
+```sh
+feedwatch items --feed qarss --feed qaatom    # items of both feeds
+feedwatch items --feed qarss,qaatom           # one feed named "qarss,qaatom"
+```
+
+An empty value between commas in a list flag, as in `--tag ai,,news`, is a usage
+error (exit 64).
 
 ## Output contract
 
@@ -98,15 +120,18 @@ feedwatch list --tag ai,agents --match any  # feeds carrying either tag
   stdout envelope carries `succeeded` and `failed` counts and a `failures` list
   whose entries hold the feed URL, an error `category` (`network`, `http`,
   `parse`, `timeout`), a `message` with the underlying error detail (always
-  present), and an HTTP `status` (present only for `http` failures, omitted
-  otherwise), so a partial failure is fully triageable from stdout alone.
+  present), an HTTP `status` (present only for `http` failures, omitted
+  otherwise), and a `hint` naming the setting to change (present only when the
+  failure has a specific remedy: HTTP 401, 403, and 429), so a partial failure is
+  fully triageable from stdout alone.
   `timeout` is its own `category`, so an agent need not inspect `message` to
   distinguish a timeout from other network errors. stderr carries no per-feed
   batch object; it is reserved for whole-invocation error envelopes and logs.
 - A whole-invocation error envelope on stderr is a single JSON object of the
   form `{"schema_version", "ok": false, "error": {"code", "message", "hint"?,
   "details"?}}`. `code` is the stable machine code (for example `usage_error`,
-  `config_error`, `store_unavailable`, `schema_too_new`, `internal_error`, and
+  `config_error`, `store_unavailable`, `schema_too_new`,
+  `invalid_feed_document`, `io_error`, `internal_error`, and
   the feed-scoped `http_error`, `feed_unreachable`, `parse_error`,
   `timeout_error`); `hint` is a remediation string, present only when the code
   carries one; and `details` carries per-instance structure such as a feed
@@ -118,16 +143,23 @@ feedwatch list --tag ai,agents --match any  # feeds carrying either tag
   "level": "warning", "code", "message", "hint"?, "details"?}`; it carries
   `"level": "warning"` instead of an `ok` field, so a consumer can tell it apart
   from the error envelope unambiguously. Warnings are contract output, not logs,
-  so `--quiet` does not suppress them. The one advisory raised today is
-  `feed_auto_disabled` (see `poll` and `disable`).
+  so `--quiet` does not suppress them. The advisories are:
+
+  | Code                 | Raised when                                                                                             |
+  | -------------------- | ------------------------------------------------------------------------------------------------------- |
+  | `feed_auto_disabled` | `poll` disabled a feed that kept failing (see `enable` and `disable`).                                  |
+  | `site_cooldown`      | `poll` or `check` stopped requesting a site that declared a rate limit (see [Rate limits](#rate-limits)). |
+  | `feed_rate_limited`  | a feed was refused by rate limiting many times in a row (see [Rate limits](#rate-limits)).              |
+  | `feed_is_local`      | `add` named a feed that is local, and left it unchanged (see `ingest`).                                 |
 
 ```sh
 feedwatch poll 2>err.json; echo "exit=$?"
-# stdout: {"schema_version":1,"ok":true,"polled":3,"succeeded":2,"failed":1,"skipped":0,"fetched":10,"new_items":2,"deduped":8,
+# stdout: {"schema_version":1,"ok":true,"polled":3,"succeeded":1,"failed":2,"skipped":1,"fetched":2,"new_items":2,"deduped":0,
 #          "items":[...],
-#          "failures":[{"feed_url":"...","category":"http","status":404,"message":"server returned HTTP 404"},
-#                      {"feed_url":"...","category":"network","message":"dial tcp: connection refused"}],
-#          "renamed":[]}
+#          "failures":[{"feed_url":"http://127.0.0.1:8099/status/404","category":"http","status":404,"message":"server returned HTTP 404"},
+#                      {"feed_url":"http://127.0.0.1:9/feed.xml","category":"network",
+#                       "message":"Get \"http://127.0.0.1:9/feed.xml\": dial tcp 127.0.0.1:9: connect: connection refused"}],
+#          "renamed":[],"deferred":0,"deferrals":[]}
 # err.json: empty (a partial poll is not a whole-invocation failure; the
 #           per-feed detail is on stdout in the failures array)
 # exit=3
@@ -151,9 +183,10 @@ completed and the code summarizes the poll outcome), not failures.
 | 2    | Result: all targeted feeds failed (command completed).           |
 | 3    | Result: some feeds failed and some succeeded (command completed). |
 | 64   | Usage error: the CLI surface was misused (`EX_USAGE`).           |
-| 65   | Data error: the stored schema is newer than this binary supports (`EX_DATAERR`). |
+| 65   | Data error: the stored schema is newer than this binary supports, or the document given to `ingest` is not a feed (`EX_DATAERR`). |
 | 69   | Store unavailable: the store could not be opened or reached (`EX_UNAVAILABLE`). |
 | 70   | Internal error, a bug (`EX_SOFTWARE`).                           |
+| 74   | Input/output error: the document given to `ingest` could not be read (`EX_IOERR`). |
 | 78   | Configuration error: invalid configuration (`EX_CONFIG`).       |
 | 130  | Interrupted by `SIGINT`.                                         |
 | 143  | Terminated by `SIGTERM`.                                         |
@@ -162,6 +195,11 @@ Codes 2 and 3 are produced only by commands that target feeds (notably `poll`
 and `check`). Commands without a per-feed outcome use 0 for success and a
 `sysexits.h` failure code otherwise. No whole-invocation failure exits 1; exit 1
 and the 2-63 range are reserved for result classes.
+
+Settings are checked before any request is sent. An out-of-range setting, such as
+`--retry-attempts 0` or a negative `--per-host-delay`, is a configuration error
+(exit 78). A header entry that is malformed, or that feedwatch refuses to send, is
+a usage error (exit 64; see [Request headers](#request-headers)).
 
 Lane selection adds no new codes; its misuses are ordinary usage errors (exit
 64), raised before any work is done:
@@ -200,10 +238,16 @@ defaults.
 | `--log-level`       | `LEVEL`    |                         | `info`       | Log level: `error`, `warn`, `info`, or `debug`.          |
 | `--quiet`           |            |                         | `false`      | Raise the log floor to errors only.                      |
 | `--no-color`        |            |                         | `false`      | Disable color in text output.                            |
-| `--user-agent`      | `string`   | `FEEDWATCH_USER_AGENT`  | `feedwatch`  | HTTP `User-Agent` header.                                |
+| `--user-agent`      | `string`   | `FEEDWATCH_USER_AGENT`  | see below    | HTTP `User-Agent` header.                                |
 | `--concurrency`     | `int`      | `FEEDWATCH_CONCURRENCY` | `8`          | Worker pool size for concurrent polling.                 |
 | `--connect-timeout` | `duration` |                         | `5s`         | Dial deadline per feed.                                  |
 | `--timeout`         | `duration` |                         | `30s`        | Overall deadline per feed.                               |
+| `--per-host-delay`  | `duration` | `FEEDWATCH_PER_HOST_DELAY` | `1s`      | Delay between requests to the same site; `0` disables it. |
+| `--retry-attempts`  | `int`      | `FEEDWATCH_RETRY_ATTEMPTS` | `3`       | Attempts per feed within one invocation; `1` disables retries. |
+| `--failure-threshold` | `int`    | `FEEDWATCH_FAILURE_THRESHOLD` | `10`   | Consecutive failures before a feed is disabled; `0` never disables. |
+| `--max-backoff`     | `duration` | `FEEDWATCH_MAX_BACKOFF` | `24h`        | Longest wait before a failing or rate-limited feed is due again. |
+| `--header`          | `string`   | `FEEDWATCH_HEADERS`     |              | Header sent to every host, as `Name: Value` (repeatable). |
+| `--host-header`     | `string`   | `FEEDWATCH_HOST_HEADERS` |             | Header sent to one host, as `host=Name: Value` (repeatable). |
 | `--proxy`           | `URL`      |                         |              | Outbound HTTP proxy URL.                                 |
 | `--ca-bundle`       | `FILE`     |                         |              | Path to a custom CA bundle.                              |
 | `--min-tls`         | `VERSION`  |                         | `1.2`        | Minimum TLS version: `1.2` or `1.3`.                     |
@@ -214,6 +258,11 @@ defaults.
 The default store location is `$XDG_STATE_HOME/feedwatch/feedwatch.db`, falling
 back to `~/.local/state/feedwatch/feedwatch.db` when `XDG_STATE_HOME` is unset.
 
+The default user agent is
+`feedwatch/<version> (+https://github.com/andreswebs/feedwatch)`, where
+`<version>` is what `--version` reports. A configured value is sent exactly as
+given.
+
 ## Environment variables
 
 | Variable                                  | Effect                                                                   |
@@ -222,10 +271,111 @@ back to `~/.local/state/feedwatch/feedwatch.db` when `XDG_STATE_HOME` is unset.
 | `FEEDWATCH_FORMAT`                        | Default output format (overridden by `--format`).                        |
 | `FEEDWATCH_USER_AGENT`                    | Default HTTP `User-Agent` (overridden by `--user-agent`).                |
 | `FEEDWATCH_CONCURRENCY`                   | Default worker pool size (overridden by `--concurrency`).                |
+| `FEEDWATCH_PER_HOST_DELAY`                | Default delay between requests to one site, `1s` when unset (overridden by `--per-host-delay`). |
+| `FEEDWATCH_RETRY_ATTEMPTS`                | Default attempts per feed, `3` when unset (overridden by `--retry-attempts`). |
+| `FEEDWATCH_FAILURE_THRESHOLD`             | Default failures before auto-disable, `10` when unset (overridden by `--failure-threshold`). |
+| `FEEDWATCH_MAX_BACKOFF`                   | Default longest wait before a retry, `24h` when unset (overridden by `--max-backoff`). |
+| `FEEDWATCH_HEADERS`                       | Headers for every host, one `Name: Value` per line; none when unset. `--header` replaces an entry of the same name. |
+| `FEEDWATCH_HOST_HEADERS`                  | Headers for one host each, one `host=Name: Value` per line; none when unset. `--host-header` replaces an entry of the same host and name. |
 | `XDG_STATE_HOME`                          | Base directory for the default store path.                               |
 | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`   | Standard outbound proxy configuration, honored when `--proxy` is unset.  |
 | `NO_COLOR`                                | When present (any value), disables color in text output.                 |
 | `TERM`                                    | A value of `dumb` disables color in text output.                         |
+
+## Request headers
+
+Some feeds need a token, a cookie, or a particular `Accept-Language`. Two settings
+add headers to every request that `add`, `poll`, `check`, `discover`, and `import`
+send:
+
+- `--header 'Name: Value'` goes to **every** host.
+- `--host-header 'host=Name: Value'` goes to **one** host only, and replaces a
+  global header of the same name there.
+
+```sh
+feedwatch poll --header 'Accept-Language: en, pt'
+
+export FEEDWATCH_HOST_HEADERS="feeds.example.org=Authorization: Bearer ${FEED_TOKEN}"
+feedwatch add https://feeds.example.org/private.xml
+```
+
+**Put credentials in the environment variables, not in the flags.** Command-line
+arguments are visible to other processes on the machine, for example through
+`ps`. Each variable holds one entry per line:
+
+```sh
+export FEEDWATCH_HOST_HEADERS="feeds.example.org=Authorization: Bearer ${FEED_TOKEN}
+127.0.0.1:8099=X-Token: ${OTHER_TOKEN}"
+```
+
+Quote an entry as one shell word. Without quotes, `--header X-Token: abc` passes
+`abc` as a separate argument, and feedwatch reports an unknown command `abc`.
+
+The rules:
+
+- **The host must match exactly**, apart from letter case. A subdomain, or the
+  same name with `www.`, is a different host. A port that is part of the feed URL
+  is part of the host: write `127.0.0.1:8099=...` for
+  `http://127.0.0.1:8099/feed.xml`.
+- **Credentials cannot be global.** `Authorization`, `Cookie`, and
+  `Proxy-Authorization` are refused by `--header`, because every publisher would
+  receive them.
+- **Some names are refused in both forms**, because feedwatch manages them:
+  `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `If-None-Match`,
+  and `If-Modified-Since`.
+- **A redirect to another host drops the first host's headers.** The new host
+  receives the global headers and its own.
+- **A `User-Agent` header replaces `--user-agent`** wherever that header applies.
+
+A refused or malformed entry is a usage error (exit 64), raised before any request
+is sent. The message identifies the entry by its header name or its position, as in
+`entry 2 of FEEDWATCH_HEADERS`, and never repeats its value. Header values appear in no
+output, log, or error, and are not saved in the store, so supply them on every
+run.
+
+## Rate limits
+
+A server that limits requests usually says how long to wait. feedwatch reads the
+wait from `Retry-After`, `RateLimit-Reset`, or `X-RateLimit-Reset`, in that order
+of preference, and acts on it within the run and in the schedule.
+
+**Politeness is applied per site.** A site is a host name without regard to letter
+case, a leading `www.`, or the port; any other subdomain is a different site.
+Feeds of one site are requested one at a time, `--per-host-delay` apart, while
+different sites are requested concurrently.
+
+**A rate limit stops the run for that site only.** This happens when a feed ends
+in HTTP 429, or when a successful response reports that no requests remain
+(`RateLimit-Remaining` or `X-RateLimit-Remaining` is zero) and says when the limit
+resets. The site's remaining feeds are not requested. They are **deferred**:
+counted in `deferred`, listed in `deferrals`, and left out of `polled`, `failed`,
+`skipped`, and the exit code. Other sites carry on. A `site_cooldown` warning on
+stderr names the site:
+
+```json
+{"schema_version":1,"level":"warning","code":"site_cooldown","message":"127.0.0.1 is rate limiting requests, feeds left unrequested: 1","hint":"poll again after the wait, less often, or with fewer feeds of this site at a time","details":{"deferred":1,"site":"127.0.0.1","wait_seconds":60}}
+```
+
+`wait_seconds` is absent when the server did not say how long to wait.
+
+**A short wait is waited out.** When a 429 names a wait that fits in what is left
+of `--timeout`, feedwatch waits and tries again, up to `--retry-attempts`. When it
+does not fit, the feed fails at once instead of using up the timeout.
+
+**The next poll is scheduled for the end of the wait**, for the refused feed and
+the deferred ones, but never later than `--max-backoff`. Without a stated wait
+they are due again after their normal interval. `--force` ignores that schedule,
+so a forced poll requests the site again.
+
+**A 429 never disables a feed.** The refused feed is reported in `failures`, with
+`retry_after` giving the seconds until it is due, but its failure count does not
+change. A separate count, `rate_limited` in `list`, tracks refusals in a row and
+returns to zero on the next success. When it reaches `--failure-threshold`, a
+`feed_rate_limited` warning is raised once:
+
+```json
+{"schema_version":1,"level":"warning","code":"feed_rate_limited","message":"feed refused by rate limiting 10 times in a row","hint":"poll this feed less often, or authenticate with --host-header if its site grants a larger budget","details":{"feed_url":"http://127.0.0.1:8099/throttled/feed.xml","rate_limited":10}}
+```
 
 ## Commands
 
@@ -239,14 +389,26 @@ Options:
 - `--alias <name>` - a short, unique name to reference the feed.
 - `--interval <duration>` - minimum poll interval; `0` uses the configured
   default.
-- `--tag <name>` - tag to assign (repeatable). On the idempotent re-add path an
-  omitted `--tag` preserves the feed's existing tags and a given `--tag`
+- `--tag <name>` - tag to assign (repeatable, or comma-separated). On the
+  idempotent re-add path an omitted `--tag` preserves the feed's existing tags and a given `--tag`
   replaces the whole set, so a routine re-add never silently drops a feed out of
   its lanes. Use `tag --clear` to remove every tag.
 
 ```sh
 feedwatch add http://127.0.0.1:8099/feeds/rss20.xml --alias qarss --interval 30m --tag ai --tag agents
 # {"schema_version":1,"ok":true,"url":"http://127.0.0.1:8099/feeds/rss20.xml","alias":"qarss","interval":"30m0s","tags":["agents","ai"],"created":true}
+```
+
+A URL that already names a local feed (see `ingest`) is not requested. The feed is
+reported with `"created":false`, left unchanged, and a `feed_is_local` warning on
+stderr explains how to change its kind:
+
+```sh
+feedwatch add https://example.org/source
+# {"schema_version":1,"ok":true,"url":"https://example.org/source","alias":"source","tags":["news"],"created":false}
+# stderr: {"schema_version":1,"level":"warning","code":"feed_is_local","message":"the feed is local and was left unchanged",
+#          "hint":"to fetch it instead, remove it with 'feedwatch rm' and add it again; its stored items are removed too",
+#          "details":{"feed_url":"https://example.org/source"}}
 ```
 
 ### `rm [<url|alias>]`
@@ -261,7 +423,8 @@ lane matched no feed.
 
 Options:
 
-- `--tag <name>` - unsubscribe every feed carrying this tag (repeatable).
+- `--tag <name>` - unsubscribe every feed carrying this tag (repeatable, or
+  comma-separated).
 - `--match <all|any>` - multi-tag semantics; `all` by default.
 
 ```sh
@@ -274,26 +437,38 @@ feedwatch rm --tag security
 ### `list`
 
 List subscriptions with their health. Every feed view carries a `tags` array,
-always present and `[]` when the feed is untagged.
+always present and `[]` when the feed is untagged, and these health fields:
+
+- `source` - `http` for a feed that is fetched, `local` for one whose documents
+  are supplied through `ingest`.
+- `status` - `active` or `disabled`.
+- `failures` - consecutive failures; reaching `--failure-threshold` disables the
+  feed.
+- `rate_limited` - consecutive refusals by rate limiting, counted separately (see
+  [Rate limits](#rate-limits)).
+- `last_error` - the most recent error, omitted when there is none.
 
 Options:
 
-- `--tag <name>` - tag to filter by (repeatable); all feeds when omitted.
+- `--tag <name>` - tag to filter by (repeatable, or comma-separated); all feeds
+  when omitted.
 - `--match <all|any>` - multi-tag semantics; `all` by default.
 
 ```sh
 feedwatch list
-# {"schema_version":1,"ok":true,"feeds":[{"url":"http://127.0.0.1:8099/feeds/atom.xml","alias":"qaatom","tags":["security"],"status":"active","failures":0},
-#           {"url":"http://127.0.0.1:8099/feeds/rss20.xml","alias":"qarss","interval":"30m0s","tags":["agents","ai","research"],"status":"active","failures":0}]}
+# {"schema_version":1,"ok":true,"feeds":[{"url":"http://127.0.0.1:8099/feeds/atom.xml","alias":"qaatom","tags":["security"],"source":"http","status":"active","failures":0,"rate_limited":0},
+#           {"url":"http://127.0.0.1:8099/feeds/jsonfeed.json","alias":"qajson","tags":[],"source":"http","status":"active","failures":0,"rate_limited":0},
+#           {"url":"http://127.0.0.1:8099/feeds/rss20.xml","alias":"qarss","interval":"30m0s","tags":["agents","ai"],"source":"http","status":"active","failures":0,"rate_limited":0}]}
 feedwatch list --tag ai
-# {"schema_version":1,"ok":true,"feeds":[{"url":"http://127.0.0.1:8099/feeds/rss20.xml","alias":"qarss","interval":"30m0s","tags":["agents","ai","research"],"status":"active","failures":0}]}
+# {"schema_version":1,"ok":true,"feeds":[{"url":"http://127.0.0.1:8099/feeds/rss20.xml","alias":"qarss","interval":"30m0s","tags":["agents","ai"],"source":"http","status":"active","failures":0,"rate_limited":0}]}
 ```
 
 ### `poll [feed...]`
 
 Poll feeds and report new items. With no arguments, only feeds whose interval
 has elapsed are polled (respecting a feed's declared `<ttl>`); named feeds (by
-URL or alias) restrict the run to those feeds.
+URL or alias) restrict the run to those feeds. Local feeds are never polled, and
+naming one is a usage error (exit 64) that sends no request.
 
 An item is new when its `(feed_url, dedup_key)` identity has not been recorded
 before; new items are returned and marked seen as part of a successful poll. A
@@ -307,23 +482,31 @@ they were not due, `fetched` items parsed across all successful 200 responses
 (304 Not Modified responses contribute 0), `new_items` items stored for the
 first time, `deduped` items already known (`deduped = fetched - new_items`), the
 `items` themselves, and a `failures` list (always present, empty when no feed
-failed) with one `{feed_url, category, message, status?}` entry per failed feed.
+failed) with one `{feed_url, category, message, status?, hint?, retry_after?}`
+entry per failed feed.
 `message` carries the underlying error detail and is always present. `status` is
 only present for `http` failures. `timeout` is a distinct `category`; no
 `message` parsing is needed to distinguish a timeout from other network errors.
+`hint` names the setting to change and is present for HTTP 401, 403, and 429.
+`retry_after` is present for HTTP 429: the seconds until the feed is next due.
+
+`deferred` counts the feeds that were due but not requested because their site
+declared a rate limit, and `deferrals` lists them with the time each is `next_due`.
+A deferred feed is in no other count and does not affect the exit code (see
+[Rate limits](#rate-limits)).
 
 Options:
 
 - `--force`, `--all` - poll every active feed, ignoring the schedule.
-- `--tag <name>` - poll only feeds carrying this tag (repeatable). Alone it
-  narrows the scheduled selection, so a lane runs on its own cadence; with
+- `--tag <name>` - poll only feeds carrying this tag (repeatable, or
+  comma-separated). Alone it narrows the scheduled selection, so a lane runs on its own cadence; with
   `--force` it narrows the forced selection to that lane's active feeds. It
   cannot be combined with named feeds (exit 64).
 - `--match <all|any>` - multi-tag semantics; `all` by default.
 - `--fields <list>` - project the reported new items to a subset of item fields
-  (repeatable or comma-separated), with the same names and rules as `items
-  --fields`. Every other envelope key (the counts, `failures`, and `renamed`) is
-  unchanged. Projection shapes output only: every new item is still stored and
+  (repeatable, or comma-separated), with the same names and rules as `items
+  --fields`. Every other envelope key (the counts, `failures`, `renamed`, and
+  `deferrals`) is unchanged. Projection shapes output only: every new item is still stored and
   marked seen in full, so a later `items` query can read its content. An unknown
   field name is a usage error (exit 64) raised before any feed is fetched. Use
   it to keep scheduled runs small, since full items carry `content_html` and
@@ -338,20 +521,27 @@ as an unreachable store, exit 69, or an unknown named feed, a usage error, exit
 64) leaves stdout empty.
 
 ```sh
-feedwatch poll          # only due feeds
-# {"schema_version":1,"ok":true,"polled":2,"succeeded":2,"failed":0,"skipped":1,"fetched":4,"new_items":4,"deduped":0,"items":[...],"failures":[],"renamed":[]}
-feedwatch poll          # immediately again
-# {"schema_version":1,"ok":true,"polled":0,"succeeded":0,"failed":0,"skipped":3,"fetched":0,"new_items":0,"deduped":0,"items":[],"failures":[],"renamed":[]}
-feedwatch poll --tag ai                       # due feeds in the lane only
-# {"schema_version":1,"ok":true,"polled":1,"succeeded":1,"failed":0,"skipped":0,"fetched":3,"new_items":3,"deduped":0,"items":[...],"failures":[],"renamed":[]}
-feedwatch poll --tag ai                       # immediately again: nothing due
-# {"schema_version":1,"ok":true,"polled":0,"succeeded":0,"failed":0,"skipped":1,"fetched":0,"new_items":0,"deduped":0,"items":[],"failures":[],"renamed":[]}
+feedwatch poll --fields title          # only due feeds, titles only
+# {"schema_version":1,"ok":true,"polled":3,"succeeded":3,"failed":0,"skipped":0,"fetched":7,"new_items":7,"deduped":0,
+#   "items":[{"feed_url":"http://127.0.0.1:8099/feeds/atom.xml","title":"Atom entry one"},...],
+#   "failures":[],"renamed":[],"deferred":0,"deferrals":[]}
+feedwatch poll                         # immediately again
+# {"schema_version":1,"ok":true,"polled":0,"succeeded":0,"failed":0,"skipped":3,"fetched":0,"new_items":0,"deduped":0,"items":[],"failures":[],"renamed":[],"deferred":0,"deferrals":[]}
 feedwatch poll --force --tag ai,security --match any
-# {"schema_version":1,"ok":true,"polled":2,"succeeded":2,"failed":0,"skipped":0,"fetched":2,"new_items":2,"deduped":0,"items":[...],"failures":[],"renamed":[]}
-feedwatch poll --fields title,link             # titles and links only
-# {"schema_version":1,"ok":true,"polled":1,"succeeded":1,"failed":0,"skipped":0,"fetched":3,"new_items":3,"deduped":0,
-#   "items":[{"feed_url":"http://127.0.0.1:8099/feeds/rss20.xml","title":"First post","link":"http://example.com/posts/1"},...],
-#   "failures":[],"renamed":[]}
+# {"schema_version":1,"ok":true,"polled":2,"succeeded":2,"failed":0,"skipped":0,"fetched":0,"new_items":0,"deduped":0,"items":[],"failures":[],"renamed":[],"deferred":0,"deferrals":[]}
+```
+
+In the next store three feeds share one site. The first succeeds, the second is
+refused, and the third is deferred. The exit code is 3, from the first two:
+
+```sh
+feedwatch poll --fields title
+# {"schema_version":1,"ok":true,"polled":2,"succeeded":1,"failed":1,"skipped":0,"fetched":3,"new_items":3,"deduped":0,
+#   "items":[{"feed_url":"http://127.0.0.1:8099/feeds/rss20.xml","title":"First post"},...],
+#   "failures":[{"feed_url":"http://127.0.0.1:8099/throttled/feed.xml","category":"http","status":429,"message":"server returned HTTP 429",
+#                "hint":"the host is rate limiting requests; the feed is next due at 2026-12-25T11:37:02Z; raise --per-host-delay to space requests to one host further apart","retry_after":60}],
+#   "renamed":[],"deferred":1,
+#   "deferrals":[{"feed_url":"http://127.0.0.1:8099/throttled/other.xml","next_due":"2026-12-25T11:37:02.639468Z"}]}
 ```
 
 `skipped` counts feeds that were in the selection but not due, so under `--tag`
@@ -362,7 +552,8 @@ it counts against the lane rather than against the whole subscription list.
 Validate feed reachability and parseability without storing items or updating
 any state. With no arguments every active feed is checked; named feeds (by URL
 or alias) restrict the run to those feeds. Disabled feeds can be checked when
-named explicitly.
+named explicitly. Local feeds are never checked, and naming one is a usage error
+(exit 64).
 
 Each feed is fetched with an unconditional GET (no `If-None-Match` or
 `If-Modified-Since` validators; a 304 would prove nothing about parseability)
@@ -373,36 +564,99 @@ not updated. The command is read-only from the store's perspective.
 The envelope reports `checked` feeds attempted, `passed` feeds that fetched and
 parsed cleanly, `failed` feeds that did not, and a `failures` list (always
 present, empty when no feed failed) with one `{feed_url, category, message,
-status?}` entry per failed feed -- the same shape as the poll failures list.
+status?, hint?}` entry per failed feed, the same shape as the poll failures list
+without `retry_after`, since `check` schedules nothing.
+
+Feeds of one site are checked one at a time, `--per-host-delay` apart, so checking
+many feeds of one site takes correspondingly long. When a site declares a rate
+limit its remaining feeds are not requested: they are counted in `deferred` and
+listed in `deferrals` by `feed_url` alone, and affect neither the other counts nor
+the exit code. A check that is interrupted reports only the feeds it reached.
 
 Exit codes mirror `poll`:
 
 - 0: all checked feeds passed (or nothing to check)
 - 2: all checked feeds failed (a result sub-code, the command completed)
-- 3: partial -- some feeds passed and some failed (a result sub-code)
+- 3: partial: some feeds passed and some failed (a result sub-code)
 - 64/65/69/70/78: whole-invocation failures (usage, too-new data, store
   unavailable, internal, config) per the exit-code taxonomy above
 
 Options:
 
-- `--tag <name>` - check only feeds carrying this tag (repeatable). The same
-  selection rules as `poll --tag`, including that it cannot be combined with
+- `--tag <name>` - check only feeds carrying this tag (repeatable, or
+  comma-separated). The same selection rules as `poll --tag`, including that it cannot be combined with
   named feeds (exit 64).
 - `--match <all|any>` - multi-tag semantics; `all` by default.
 
 ```sh
 feedwatch check
-# {"schema_version":1,"ok":true,"checked":3,"passed":3,"failed":0,"failures":[]}
+# {"schema_version":1,"ok":true,"checked":3,"passed":3,"failed":0,"failures":[],"deferred":0,"deferrals":[]}
 feedwatch check --tag ai
-# {"schema_version":1,"ok":true,"checked":1,"passed":1,"failed":0,"failures":[]}
-feedwatch check https://dead.example/feed.xml
-# {"schema_version":1,"ok":true,"checked":1,"passed":0,"failed":1,"failures":[{"feed_url":"...","category":"network","message":"..."}]}
+# {"schema_version":1,"ok":true,"checked":1,"passed":1,"failed":0,"failures":[],"deferred":0,"deferrals":[]}
+feedwatch check http://127.0.0.1:9/feed.xml
+# {"schema_version":1,"ok":true,"checked":1,"passed":0,"failed":1,
+#   "failures":[{"feed_url":"http://127.0.0.1:9/feed.xml","category":"network","message":"Get \"http://127.0.0.1:9/feed.xml\": dial tcp 127.0.0.1:9: connect: connection refused"}],
+#   "deferred":0,"deferrals":[]}
 ```
 
 Typical use as a cron health check after `import --no-validate`:
 
 ```sh
 */60 * * * * feedwatch check >> ~/check-results.jsonl 2>> ~/feedwatch.log
+```
+
+### `ingest <feed>`
+
+Record a feed document that the caller obtained itself. Use it for a source that
+feedwatch cannot fetch: the document gets the same normalization, deduplication,
+storage, and history queries as a polled feed, and nothing is requested.
+
+The document is read from standard input, or from `--file`. Every format `poll`
+parses is accepted.
+
+The target is a **local feed**, created by `ingest --create` or by importing a
+`feedwatch-local` outline. Its identifier is an absolute URI of any scheme that
+the caller chooses, such as `https://example.org/source` or
+`urn:example:notes`. It is only a name: `poll` and `check` skip local feeds and
+refuse to name one. Every other command treats a local feed like any other. A feed
+stays local, or fetched, for its whole life.
+
+Options:
+
+- `--file <file>` - read the document from this file instead of standard input.
+- `--create` - create the feed as a local feed when it does not exist. Without it,
+  an unknown feed is a usage error (exit 64). It has no effect on a feed that
+  exists, so a scheduled job can always pass it.
+- `--alias <name>` - alias for a created feed. Needs `--create`.
+- `--tag <name>` - tag for a created feed (repeatable, or comma-separated). Needs
+  `--create`.
+- `--base-url <url>` - base URL for relative links. It is a fallback, used only
+  when neither the item nor the document declares a link of its own.
+- `--fields <list>` - project the reported new items to a subset of item fields
+  (repeatable, or comma-separated), as in `poll`.
+
+```sh
+curl --silent --fail "${SOURCE_URL}" | feedwatch ingest https://example.org/source --create --alias source --tag news --fields title
+# {"schema_version":1,"ok":true,"feed_url":"https://example.org/source","created":true,"fetched":2,"new_items":2,"deduped":0,
+#   "items":[{"feed_url":"https://example.org/source","title":"Atom entry one"},{"feed_url":"https://example.org/source","title":"Atom entry two"}]}
+feedwatch ingest source --file atom.xml       # the same document again
+# {"schema_version":1,"ok":true,"feed_url":"https://example.org/source","created":false,"fetched":2,"new_items":0,"deduped":2,"items":[]}
+```
+
+`fetched`, `new_items`, and `deduped` mean what they mean in `poll`. A failure
+stores nothing, creates no feed, and does not count against the feed:
+
+- **64**: the feed does not exist and `--create` was not given, the feed is a
+  fetched one, the identifier is not an absolute URI, or no document was supplied
+  (standard input is a terminal or the null device, and there is no `--file`).
+- **65**: the document is not a feed.
+- **74**: the document could not be read.
+
+```sh
+feedwatch ingest source --file page.html; echo "exit=$?"
+# stderr: {"schema_version":1,"ok":false,"error":{"code":"invalid_feed_document","message":"invalid feed document: Failed to detect feed type",
+#          "hint":"supply a complete RSS, Atom, or JSON Feed document"}}
+# exit=65
 ```
 
 ### `items`
@@ -412,9 +666,10 @@ Re-query stored item history. By default the full normalized item is returned;
 
 Options:
 
-- `--feed <url|alias>` - feed to query (repeatable); all feeds when omitted.
-- `--tag <name>` - restrict to items from feeds carrying this tag (repeatable);
-  all feeds when omitted. The output shape is unchanged, just filtered.
+- `--feed <url|alias>` - feed to query (repeatable); all feeds when omitted. Each
+  value is one feed, commas included, so name two feeds with two flags.
+- `--tag <name>` - restrict to items from feeds carrying this tag (repeatable, or
+  comma-separated); all feeds when omitted. The output shape is unchanged, just filtered.
 - `--match <all|any>` - multi-tag semantics; `all` by default.
 - `--since <when>`, `--until <when>` - time bounds, RFC3339 or relative such as
   `24h` or `7d`.
@@ -433,7 +688,7 @@ Options:
 - `--order <spec>` - sort: `published|fetched` and `asc|desc` (default
   `published desc`).
 - `--contains <text>` - substring matched over title and content.
-- `--fields <list>` - project to a subset of item fields (repeatable or
+- `--fields <list>` - project to a subset of item fields (repeatable, or
   comma-separated). Valid fields: `id`, `title`, `link`, `summary`,
   `summary_text`, `content_html`, `content_text`, `content_mime_type`, `base_url`, `author`,
   `categories`, `enclosures`, `published_at`, `updated_at`, `fetched_at`. The
@@ -523,8 +778,8 @@ Options:
 - `--keep-days <int>` - tombstone items older than this many days.
 - `--max-items <int>` - keep at most this many items per feed, tombstoning the
   rest.
-- `--tag <name>` - prune only the history of feeds carrying this tag
-  (repeatable); all feeds when omitted. `--tag` narrows a prune rather than
+- `--tag <name>` - prune only the history of feeds carrying this tag (repeatable,
+  or comma-separated); all feeds when omitted. `--tag` narrows a prune rather than
   authorizing one, so a bare `prune --tag ai` with neither `--keep-days` nor
   `--max-items` is still a usage error (exit 64).
 - `--match <all|any>` - multi-tag semantics; `all` by default.
@@ -553,7 +808,7 @@ feedwatch discover https://example.com
 
 `disable` marks a feed so `poll` skips it; `enable` re-enables a disabled feed
 and resets its failure lifecycle so it is due again. A feed that hits the
-consecutive-failure threshold (default 10) is auto-disabled and surfaced in
+consecutive-failure threshold (`--failure-threshold`, default 10) is auto-disabled and surfaced in
 `list`; `enable` resumes it. The poll that crosses the threshold also emits a
 `feed_auto_disabled` NDJSON warning on stderr, so an agent learns of the disable
 from the invocation that caused it rather than by later noticing the feed gone
@@ -562,6 +817,9 @@ quiet:
 ```json
 {"schema_version":1,"level":"warning","code":"feed_auto_disabled","message":"feed disabled after 10 consecutive failures","hint":"re-enable with: feedwatch enable <feed>","details":{"feed_url":"https://flaky.example/feed.xml","failures":10}}
 ```
+
+HTTP 429 does not count toward the threshold, so a throttled feed is never
+disabled for it (see [Rate limits](#rate-limits)).
 
 The warning does not change the poll exit code (a poll where every targeted feed
 failed still exits 2), and it is emitted even under `--quiet`.
@@ -580,11 +838,12 @@ stored set rather than what was asked for.
 
 Options:
 
-- `--add <name>` - tag to add (repeatable); adding a tag the feed already
+- `--add <name>` - tag to add (repeatable, or comma-separated); adding a tag the feed already
   carries is a no-op, not a duplicate.
-- `--remove <name>` - tag to remove (repeatable); removing an absent tag is a
-  no-op, not an error.
-- `--set <name>` - replace the feed's tags with exactly these (repeatable).
+- `--remove <name>` - tag to remove (repeatable, or comma-separated); removing an
+  absent tag is a no-op, not an error.
+- `--set <name>` - replace the feed's tags with exactly these (repeatable, or
+  comma-separated).
 - `--clear` - remove every tag from the feed.
 
 `--set`, `--clear`, and the `--add`/`--remove` pair are mutually exclusive;
@@ -635,19 +894,28 @@ into the feed's tags, canonicalizing each entry by the same rules as `--tag`. An
 empty or unparseable `category` is ignored rather than failing the outline.
 Commas are illegal inside a tag name, so the encoding is unambiguous.
 
+A local feed is exported as an outline of type `feedwatch-local`, with its
+identifier in `feedwatchId` and no `xmlUrl`, because there is no address another
+reader could subscribe to. Other readers, and feedwatch versions that predate
+local feeds, ignore such an outline without reporting it. `import` creates the
+local feed from it, with its alias and tags, and never requests it. Items are not
+part of the export, so an imported local feed starts empty. A `feedwatch-local`
+outline is a `failed` entry when its identifier is missing, is not an absolute
+URI, or already names a fetched feed.
+
 Options:
 
 - `--no-validate` - subscribe every syntactically valid feed without fetching
   it (fast bulk-add). A successful import then does not imply the feeds are
   reachable.
-- `export --tag <name>` - export only feeds carrying this tag (repeatable), so
-  one lane becomes one OPML document.
+- `export --tag <name>` - export only feeds carrying this tag (repeatable, or
+  comma-separated), so one lane becomes one OPML document.
 - `export --match <all|any>` - multi-tag semantics; `all` by default.
 - `export -o <file>` - write OPML to this file instead of stdout.
 
 ```sh
 feedwatch import subs.opml
-# {"schema_version":1,"ok":true,"added":40,"skipped":3,"failed":[{"xmlUrl":"https://dead/feed","reason":"could not fetch ..."}]}
+# {"schema_version":1,"ok":true,"added":0,"skipped":1,"failed":[{"xmlUrl":"http://127.0.0.1:9/feed2.xml","reason":"usage http://127.0.0.1:9/feed2.xml: could not fetch http://127.0.0.1:9/feed2.xml to validate it as a feed"}]}
 feedwatch import --no-validate subs.opml   # fast bulk-add, no reachability check
 feedwatch export -o backup.opml
 feedwatch export | curl ...
@@ -666,6 +934,12 @@ feedwatch export --tag security
 </opml>
 ```
 
+The outline of a local feed, from `feedwatch export --tag news`:
+
+```xml
+<outline type="feedwatch-local" text="source" title="source" category="news" feedwatchId="https://example.org/source"></outline>
+```
+
 ### `migrate`
 
 Versioned migrations are embedded in the binary and applied idempotently inside
@@ -679,9 +953,9 @@ Options:
 
 ```sh
 feedwatch migrate
-# {"schema_version":1,"ok":true,"applied":3,"store_schema_version":3}
+# {"schema_version":1,"ok":true,"applied":4,"store_schema_version":4}
 feedwatch migrate --status
-# {"schema_version":1,"ok":true,"store_schema_version":3,"pending":0,"backend":"sqlite"}
+# {"schema_version":1,"ok":true,"store_schema_version":4,"pending":0,"backend":"sqlite"}
 ```
 
 `store_schema_version` is the database schema version and is independent of the
@@ -698,20 +972,23 @@ inventory, and the inherited `global_flags`. Each entry in `errors` is a
 `{code, exit_code, hint}` triple projected from the error registry, so the
 documented error surface cannot drift from the real one. For each command, its
 arguments and flags (name, type, default, and the same `usage` text `--help`
-prints, so what a flag governs is readable from the contract), its per-command
+prints, so what a flag governs is readable from the contract; plus `env`, the
+environment variables that set the flag, and `separator`, the character that
+separates several values in one occurrence, each only when it applies), its per-command
 `exit_codes` map, and a JSON Schema for its output envelope are reported. `feedwatch schema <command>`
 narrows to that one command.
 
 ```sh
 feedwatch schema
 # {"schema_version":1,"ok":true,"tool":"feedwatch","version":"1.0.0","commands":[...],
-#  "exit_codes":[0,2,3,64,65,69,70,78],
+#  "exit_codes":[0,2,3,64,65,69,70,74,78],
 #  "errors":[{"code":"usage_error","exit_code":64,"hint":"check the command arguments and flags; run the command with --help"}, ...],
 #  "global_flags":[...]}
 
 feedwatch schema poll
 # {"schema_version":1,"ok":true,"command":"poll","args":[{"name":"feed","variadic":true}],
-#  "flags":[{"name":"--force","aliases":["--all"],"type":"bool","usage":"poll every active feed, ignoring the schedule"}, ...],
+#  "flags":[{"name":"--force","aliases":["--all"],"type":"bool","usage":"poll every active feed, ignoring the schedule"},
+#           {"name":"--tag","type":"stringSlice","usage":"poll only feeds carrying this tag (repeatable, or comma-separated); cannot be combined with named feeds","separator":","}, ...],
 #  "exit_codes":{"0":"all targeted feeds succeeded", ...},
 #  "output_schema":{ ... JSON Schema ... }}
 ```

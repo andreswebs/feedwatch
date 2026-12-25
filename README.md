@@ -7,7 +7,7 @@ stderr, and returns meaningful exit codes.
 
 feedwatch is pure, deterministic plumbing: it fetches, parses, normalizes,
 stores, deduplicates, and queries feed items. It makes no LLM calls and needs no
-API keys or credentials. All content intelligence (summarizing, ranking, triage)
+API keys or credentials of its own. All content intelligence (summarizing, ranking, triage)
 is left to the calling agent, which reasons over the clean JSON feedwatch
 returns.
 
@@ -88,6 +88,23 @@ feedwatch export --tag go -o go-lane.opml
 multi-tag semantics. It is accepted by `list`, `poll`, `check`, `items`,
 `prune`, `rm`, and `export`.
 
+A feed that needs a token can get one through a header sent to its host only. Set
+it in the environment, since command-line arguments are visible to other
+processes:
+
+```sh
+export FEEDWATCH_HOST_HEADERS="feeds.example.org=Authorization: Bearer ${FEED_TOKEN}"
+feedwatch add https://feeds.example.org/private.xml
+```
+
+When feedwatch cannot fetch a source, supply the feed document yourself. The items
+are deduplicated and stored like any others, and nothing is requested:
+
+```sh
+curl --silent --fail "${SOURCE_URL}" | feedwatch ingest https://example.org/source --create --alias source
+feedwatch items --feed source
+```
+
 To turn a site homepage into a feed URL, call `discover` first (it never
 guesses over the network during `add`):
 
@@ -143,8 +160,9 @@ feedwatch is built to be driven by a program:
   family-wide taxonomy in [ADR 0001](docs/adr/0001-exit-code-taxonomy.md): `0`
   success; `2` all targeted feeds failed and `3` partial success are poll result
   sub-codes (the command completed); whole-invocation failures use the BSD
-  `sysexits.h` range: `64` usage, `65` too-new stored data, `69` store
-  unavailable, `70` internal, `78` configuration.
+  `sysexits.h` range: `64` usage, `65` too-new stored data or an ingested
+  document that is not a feed, `69` store unavailable, `70` internal, `74` an
+  unreadable input document, `78` configuration.
 - `feedwatch schema` emits a machine-readable description of every command (its
   arguments, flags, exit codes, and an output JSON Schema) so an agent can
   discover the full contract without guessing.

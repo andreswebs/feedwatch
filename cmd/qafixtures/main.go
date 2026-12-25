@@ -24,6 +24,15 @@
 //	GET /slow/<name>?ms=<n>    wait n ms (default 2000), honoring client
 //	                           cancellation, then serve the fixture (timeouts,
 //	                           SIGINT-mid-poll, ordering).
+//	GET /throttled/<name>?reset=<n>&header=<h>  respond 429 with the wait in
+//	                           header h (default X-RateLimit-Reset: 60; an empty
+//	                           h sends no hint).
+//	GET /budget/<name>?remaining=<k>&reset=<n>  serve the fixture and report the
+//	                           remaining request budget (default 0) and when it
+//	                           resets (default 60).
+//	GET /protected/<name>?header=<h>  respond 401 unless the request carries
+//	                           header h (default Authorization), then serve the
+//	                           fixture.
 //	GET /feed.xml, /index.xml  serve a fixture at a discover probe path so the
 //	                           path-probing cases find a feed (/feed.xml) and a
 //	                           non-feed the validator must reject (/index.xml).
@@ -78,6 +87,9 @@ func newMux() *http.ServeMux {
 	mux.HandleFunc("/flaky/", handleFlaky)
 	mux.HandleFunc("/slow/", handleSlow)
 	mux.HandleFunc("/redirect", handleRedirect)
+	mux.HandleFunc("/throttled/", handleThrottled)
+	mux.HandleFunc("/budget/", handleBudget)
+	mux.HandleFunc("/protected/", handleProtected)
 	for _, pr := range probeRoutes {
 		mux.HandleFunc(pr.path, func(w http.ResponseWriter, r *http.Request) {
 			serveFeed(w, r, pr.fixture)
@@ -99,13 +111,14 @@ var probeRoutes = []struct {
 	{"/index.xml", "sitemap.xml"},
 }
 
-// logRequests echoes each request and the conditional-GET headers, so a tester
-// can confirm feedwatch sent If-None-Match / If-Modified-Since.
+// logRequests echoes each request and its headers, so a tester can confirm what
+// feedwatch sent: the conditional-GET validators, the user agent, and any
+// configured header.
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		line := fmt.Sprintf("%s %s if-none-match=%q if-modified-since=%q",
+		line := fmt.Sprintf("%s %s if-none-match=%q if-modified-since=%q headers=%q",
 			r.Method, r.URL.RequestURI(),
-			r.Header.Get("If-None-Match"), r.Header.Get("If-Modified-Since"))
+			r.Header.Get("If-None-Match"), r.Header.Get("If-Modified-Since"), r.Header)
 		log.Print(line) //nolint:gosec // G706: a QA fixture server intentionally logs request metadata; not a security boundary
 		next.ServeHTTP(w, r)
 	})
@@ -211,6 +224,39 @@ func handleRedirect(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, to, code) //nolint:gosec // G710: redirecting to an arbitrary target is the intended behavior for the SSRF and 301/308 test cases
 }
 
+// handleThrottled refuses every request the way a rate-limited publisher does.
+func handleThrottled(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	header := "X-RateLimit-Reset"
+	if q.Has("header") {
+		header = q.Get("header")
+	}
+	if header != "" {
+		w.Header().Set(header, queryDefault(r, "reset", "60"))
+	}
+	w.WriteHeader(http.StatusTooManyRequests)
+	writeBody(w, []byte("throttled\n"))
+}
+
+// handleBudget serves a feed that announces how much of its request budget is
+// left.
+func handleBudget(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-RateLimit-Remaining", queryDefault(r, "remaining", "0"))
+	w.Header().Set("X-RateLimit-Reset", queryDefault(r, "reset", "60"))
+	serveFeed(w, r, strings.TrimPrefix(r.URL.Path, "/budget/"))
+}
+
+// handleProtected checks only that the header is present: the value is the
+// tester's own placeholder.
+func handleProtected(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get(queryDefault(r, "header", "Authorization")) == "" {
+		w.WriteHeader(http.StatusUnauthorized)
+		writeBody(w, []byte("credentials required\n"))
+		return
+	}
+	serveFeed(w, r, strings.TrimPrefix(r.URL.Path, "/protected/"))
+}
+
 func handleIndex(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
@@ -228,6 +274,9 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 	b.WriteString("  /flaky/<name>?n=<k>\n")
 	b.WriteString("  /slow/<name>?ms=<n>\n")
 	b.WriteString("  /redirect?to=<url>&code=<3xx>\n")
+	b.WriteString("  /throttled/<name>?reset=<n>&header=<h>\n")
+	b.WriteString("  /budget/<name>?remaining=<k>&reset=<n>\n")
+	b.WriteString("  /protected/<name>?header=<h>\n")
 	for _, pr := range probeRoutes {
 		fmt.Fprintf(&b, "  %s (probe -> %s)\n", pr.path, pr.fixture)
 	}
@@ -254,6 +303,13 @@ func contentType(name string) string {
 	default:
 		return "application/xml"
 	}
+}
+
+func queryDefault(r *http.Request, key, def string) string {
+	if v := r.URL.Query().Get(key); v != "" {
+		return v
+	}
+	return def
 }
 
 func atoiDefault(s string, def int) int {

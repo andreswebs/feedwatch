@@ -3557,3 +3557,16 @@ one.
   counts them. The scenarios subscribe through `import --no-validate` instead.
 - To prove a local feed is never requested, name it after a live test address. A
   made-up address would only show that nothing came back.
+
+## fee-ep6c: documentation and manual QA plan
+
+- Running the documented examples against a real binary found a defect the tests
+  could not: `deferrals[].next_due` was printed in the machine's time zone, while
+  every other date in the contract is UTC. The test clocks were all UTC. The
+  acceptance tests now run on a clock in another zone.
+- The commands in the 004 manual QA plan were extracted from the document and
+  executed, so each expected result was observed. Keep the `sh` blocks runnable as
+  written: only the variables and the `subscribe` helper of the plan are assumed.
+- `Secret` has a third unredactable path besides `%p` and JSON map keys: `fmt`
+  cannot call methods on a value in an unexported struct field, so it prints the
+  content. The library guide lists all three.

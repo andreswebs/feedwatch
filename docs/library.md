@@ -57,6 +57,39 @@ from an input surface is the frontend's job: the CLI overlays flags on top of
 environment variables on top of `Defaults()`, and an embedder overlays whatever it
 likes.
 
+An unset `Config.UserAgent` means `feedwatch.DefaultUserAgent()`, which names the
+tool, its version, and the project URL. A program that polls on its own behalf
+should set its own.
+
+### Request headers
+
+`Config.Headers` adds headers to every feed request. A `Global` header goes to
+every host. A `Host` header goes to one host only, where it replaces a global
+header of the same name, and it does not follow a redirect to another host.
+
+```go
+cfg.Headers = core.HeaderSet{
+	Global: []core.Header{{Name: "Accept-Language", Value: "en"}},
+	Host: []core.HostHeader{{
+		Host:   "feeds.example.org",
+		Header: core.Header{Name: "Authorization", Value: core.Secret("Bearer " + token)},
+	}},
+}
+```
+
+`New` rejects a set that breaks the rules the CLI enforces, such as a credential
+in `Global`. `core.ParseHeader` and `core.ParseHostHeader` read the CLI's text
+form, and `core.MergeHeaders` overlays one set on another.
+
+Header values have the type `core.Secret`, which prints as `[redacted]` in `fmt`,
+`log/slog`, and `encoding/json`. Only `Reveal` returns the value. Go gives a type no
+way to protect itself in three cases, so avoid them:
+
+- printing a struct that holds a `Secret` in an **unexported** field, since `fmt`
+  cannot call methods on such a field and prints the value
+- the `%p` verb, which `go vet` reports
+- a `Secret` as the key of a map passed to `encoding/json`
+
 ### Lifecycle
 
 - `New` validates the configuration and performs **no I/O**. No store is opened,
@@ -81,6 +114,7 @@ result and an error.
 | Unsubscribe, cascading items   | `Remove`            | `RemoveRequest`    | `RmResult`                              |
 | List subscriptions and status  | `List`              | `ListRequest`      | `ListResult`                            |
 | Poll due (or named) feeds      | `Poll`              | `PollRequest`      | `PollResult`/`ProjectedPollResult`      |
+| Record a supplied document     | `Ingest`            | `IngestRequest`    | `IngestResult`/`ProjectedIngestResult`  |
 | Query stored item history      | `Items`             | `ItemsRequest`     | `ItemsResult`/`ProjectedItemsResult`    |
 | Trim stored history            | `Prune`             | `PruneRequest`     | `PruneResult`                           |
 | Probe feeds without writing    | `Check`             | `CheckRequest`     | `CheckResult`                           |
@@ -134,6 +168,29 @@ recording it, so a subscription always names something feedwatch could read.
 `Poll` returns only the items it had never seen before and marks them seen, so an
 immediate second poll returns none. The full versions of these snippets are the
 runnable examples in `example_test.go` (`ExampleApp_Add`, `ExampleApp_Poll`).
+
+### Recording a document you already have
+
+`Ingest` stores the items of a feed document that the program obtained itself. It
+takes the document as an `io.Reader` and sends no request:
+
+```go
+res, err := app.Ingest(ctx, feedwatch.IngestRequest{
+	Feed:   "urn:example:notes",
+	Create: true,
+	Alias:  "notes",
+}, doc)
+if err != nil {
+	return err
+}
+fmt.Println("new items:", res.NewItems)
+```
+
+The feed is a **local feed**: its identifier is any absolute URI, used only as a
+name, and `Poll` and `Check` never request it. The document is parsed before
+anything is written, so one that is not a feed stores nothing and returns an error
+matching `core.ErrDataInvalid`. An error from the reader is returned wrapped.
+`IngestRequest.File` exists for a command frontend, and `Ingest` ignores it.
 
 ### Querying history with a projection
 
@@ -237,7 +294,9 @@ re-encode a failure in its own terms.
 
 Static whole-invocation failures are also sentinels, matched with `errors.Is`:
 `core.ErrUsage`, `core.ErrConfig`, `core.ErrStoreUnavailable`,
-`core.ErrSchemaTooNew`, and `core.ErrInternal`. A stored schema newer than the
+`core.ErrSchemaTooNew`, `core.ErrDataInvalid` (exit 65, from `Ingest`), and
+`core.ErrInternal`. `core.ErrIO` (exit 74) is for a frontend that cannot read its
+input; the library never returns it. A stored schema newer than the
 binary understands is `core.ErrSchemaTooNew` (exit 65): feedwatch refuses to
 operate rather than risk corrupting data written by a future version.
 
@@ -245,8 +304,11 @@ operate rather than risk corrupting data written by a future version.
 
 `Poll` and `Check` never fail an invocation because one feed did. Failed feeds
 appear in the result's `Failures` list with the feed URL, the category, the HTTP
-status where applicable, and a message, and the aggregate outcome is available
-from `ExitCode()`.
+status where applicable, a message, and a hint when the failure has a specific
+remedy. The aggregate outcome is available from `ExitCode()`.
+
+When a site declares a rate limit, its remaining feeds are not requested. They are
+listed in `Deferrals`, which is neither a failure nor part of the exit code.
 
 One case returns a populated result *and* a non-nil error: a `Poll` whose store
 write failed partway through. The feeds already committed are durable, so the
@@ -269,6 +331,19 @@ app, err := feedwatch.New(cfg, feedwatch.WithWarner(
 	},
 ))
 ```
+
+## Supplying a custom fetcher
+
+A `Fetcher` passed to `WithFetcher` replaces the HTTP client, and with it the
+handling of `Config.Headers`, retries, and timeouts. It can still take part in rate
+limiting by reporting what the server declared:
+
+- On success, set `FetchResult.RateLimit`. When `Exhausted` is true and `Wait` is
+  positive, the site's remaining feeds are deferred.
+- On HTTP 429, return a `*core.FeedError` with `Category: core.CatHTTP`,
+  `Status: 429`, and the declared wait in `RetryAfter`. A zero `RetryAfter` means
+  the server named no wait: the site's remaining feeds are still deferred, and the
+  feed is due again after its normal interval.
 
 ## Implementing a custom store
 
@@ -334,6 +409,35 @@ each owes:
   when the request named tags explicitly. That one omission is what implements
   "omitted preserves, given replaces" without the store having to distinguish an
   empty tag set from an absent one.
+
+### Rate limits and local feeds in the store contract
+
+Two methods were added for feeds that are throttled rather than broken, which is a
+breaking change for an existing implementation:
+
+```go
+RecordRateLimited(ctx context.Context, url, msg string, at, nextDue time.Time) (count int, err error)
+Defer(ctx context.Context, url string, nextDue time.Time) error
+```
+
+The behavior each owes, along with the changes to existing methods:
+
+- **`RecordRateLimited`** sets the last error, its time, and the next-due time,
+  adds one to `Feed.RateLimitCount`, and returns the new count. It leaves the
+  failure count and the status alone, which is what keeps a throttled feed from
+  being disabled.
+- **`Defer`** sets the next-due time and nothing else. The feed was never
+  requested, so there is no outcome to record. Both methods do nothing for an
+  unknown URL.
+- **`RecordSuccess` resets `RateLimitCount` to zero**, along with the failure
+  state it already cleared. `RecordFailure` does not touch it.
+- **`AddFeed` writes `Feed.Source` on insert only.** An empty value means
+  `core.SourceHTTP`. The source of an existing feed never changes.
+- **`ListFeeds` honors `ListFilter.Source`**: empty matches every feed, any other
+  value only the feeds of that source.
+- **`DueFeeds` returns fetched feeds only**, whatever the filter's `Source` says. A
+  store that returned a local feed here would cause a request for an identifier
+  that is not an address.
 
 The test doubles feedwatch uses internally are **not published**. Publishing them
 as a `feedwatchtest` conformance package is a deferred nice-to-have, contingent on
@@ -409,13 +513,15 @@ same values, and are the only lines here without an example behind them:
 | `ExampleNew`               | construction, and that `New` performs no I/O   |
 | `ExampleApp_Add`           | subscribing to a validated feed URL            |
 | `ExampleApp_Poll`          | polling due feeds and reading new items        |
+| `ExampleApp_Ingest`        | recording a document against a local feed      |
+| `ExampleConfig_headers`    | host-scoped headers, and that they are redacted |
 | `ExampleApp_Items`         | a time window, a projection, and `Envelope`    |
 | `ExampleWithStore`         | injecting a custom `store.Store`               |
 | `ExampleApp_Poll_errors`   | classifying failures by `core.Category`        |
 | `ExampleScheduler`         | embedding the daemon and draining `Events()`   |
 | `ExampleScheduler_lane`    | scoping a scheduler to one tagged lane         |
 
-The first six are in `example_test.go` at the repository root; `ExampleScheduler`
+The first eight are in `example_test.go` at the repository root; `ExampleScheduler`
 and `ExampleScheduler_lane` are in `daemon/example_test.go`. Examples whose behavior depends on the network or
 the wall clock carry no `// Output:` comment, so the toolchain compiles them
 without running them.

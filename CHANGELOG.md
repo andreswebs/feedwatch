@@ -11,6 +11,55 @@ releases.
 
 ### Changed
 
+- **Breaking (library): `store.Store` gains two methods**, `RecordRateLimited`
+  and `Defer`, for feeds that are throttled rather than failing. The contract of
+  existing methods changes too: `DueFeeds` returns fetched feeds only, `ListFeeds`
+  honors `ListFilter.Source`, `AddFeed` writes `Feed.Source` on insert only, and
+  `RecordSuccess` resets the rate-limit count. Programs that implement
+  `store.Store` must be updated; see [docs/library.md](docs/library.md).
+
+- **Breaking (library): `feedwatch.DefaultUserAgent` is now a function** instead
+  of a constant, because its value includes the version. Replace
+  `feedwatch.DefaultUserAgent` with `feedwatch.DefaultUserAgent()`.
+
+- **Breaking: `items --feed` takes each value whole.** `--feed a,b` now means one
+  feed named `a,b` and no longer selects the feeds `a` and `b`; write
+  `--feed a --feed b`. A feed whose URL or alias contains a comma can now be
+  selected. `--tag`, `--fields`, and the `--add`, `--remove`, and `--set` flags of
+  `tag` still accept comma-separated values.
+
+- **The default user agent identifies the tool and its version**:
+  `feedwatch/<version> (+https://github.com/andreswebs/feedwatch)` instead of
+  `feedwatch`. A publisher that allow-lists the old string must be told, or set
+  `--user-agent feedwatch` to restore it. Feed requests also carry an `Accept`
+  header listing the feed media types.
+
+- **HTTP 429 no longer counts as a failure of the feed.** It is still reported in
+  `failures` and in the exit code, but it does not raise the failure count and
+  never disables the feed. The feed is due again when the wait named by the server
+  ends, or after its normal interval when none is named, instead of after
+  exponential backoff. Anyone relying on auto-disable to drop throttled feeds must
+  use `rate_limited` in `list` or the `feed_rate_limited` warning instead.
+
+- **`poll` and `check` stop requesting a site that declares a rate limit.** Its
+  remaining feeds are deferred and reported in `deferrals` instead of being
+  requested and failing one by one.
+
+- **A 429 that names a wait longer than the remaining `--timeout` fails at once**
+  instead of using up the timeout.
+
+- **Hosts that differ only by letter case, a leading `www.`, or the port count as
+  one site**, so their feeds are requested one at a time. A run over feeds spread
+  across such spellings takes longer.
+
+- **`check` applies the per-host delay.** It checks the feeds of one site one at a
+  time, so a check of many feeds of one site takes longer. An interrupted `check`
+  now omits the feeds it did not reach instead of reporting them as failed.
+
+- **Out-of-range settings are rejected**: `Config.Validate` fails for fewer than 1
+  retry attempt, a maximum backoff that is not positive, a negative per-host
+  delay, or a negative failure threshold (exit 78 on the command line).
+
 - The `items` stderr info line emitted when a publication-axis `--since`/
   `--until` window excludes undated items now carries a `hint` attribute
   naming `--time-field fetched`, the axis on which no item is ever excluded
@@ -95,6 +144,53 @@ releases.
   stderr `errors` batch read the stdout `failures` array instead.
 
 ### Added
+
+- **`ingest <feed>` records a feed document that the caller supplies**, from
+  standard input or `--file`, for a source feedwatch cannot fetch. The items get
+  the same normalization, deduplication, and history as polled ones. The document
+  belongs to a **local feed**, created with `--create`, whose identifier can be any
+  absolute URI and is never requested. `poll` and `check` skip local feeds and
+  refuse to name one (exit 64); `add` leaves an existing one unchanged and raises a
+  `feed_is_local` warning. A document that is not a feed exits 65, and one that
+  cannot be read exits 74, a new exit code used by `ingest` only. Library callers
+  get `App.Ingest`.
+
+- **`export` and `import` carry local feeds** as outlines of type
+  `feedwatch-local`, with the identifier in `feedwatchId` and no `xmlUrl`. An
+  older feedwatch, like any other reader, ignores these outlines **without
+  reporting them**, so restore such a backup with this version or later.
+
+- **Custom request headers**: `--header 'Name: Value'` for every host and
+  `--host-header 'host=Name: Value'` for one, or `FEEDWATCH_HEADERS` and
+  `FEEDWATCH_HOST_HEADERS` with one entry per line. Credentials are accepted for
+  one host only, are not forwarded on a redirect to another host, and are never
+  printed or stored. Library callers get `Config.Headers`.
+
+- **Politeness and lifecycle settings**: `--per-host-delay`, `--retry-attempts`,
+  `--failure-threshold`, and `--max-backoff`, with the environment variables
+  `FEEDWATCH_PER_HOST_DELAY`, `FEEDWATCH_RETRY_ATTEMPTS`,
+  `FEEDWATCH_FAILURE_THRESHOLD`, and `FEEDWATCH_MAX_BACKOFF`. The defaults are
+  unchanged.
+
+- **More rate-limit headers are understood**: `RateLimit-Reset` and
+  `X-RateLimit-Reset` beside `Retry-After`, and a successful response that reports
+  no remaining requests.
+
+- **New envelope fields**, all additive. Consumers that reject unknown fields must
+  be updated.
+  - `poll` and `check`: `deferred` and `deferrals`.
+  - Entries in `failures`: `hint` when the failure has a specific remedy, and in
+    `poll` also `retry_after` for HTTP 429.
+  - Feed views in `list`, `enable`, and `disable`: `source` and `rate_limited`.
+    The text table of `list` gains the same two columns.
+
+- **New warnings on stderr**: `site_cooldown`, `feed_rate_limited`, and
+  `feed_is_local`.
+
+- **`schema` flag entries carry `env`**, the environment variables that set the
+  flag, **and `separator`**, the character that separates several values in one
+  occurrence. Help text marks each repeatable flag as "repeatable, or
+  comma-separated" or "repeatable".
 
 - **Items carry `summary_text`, a plain-text rendering of `summary`.**
   `summary` is the feed's description verbatim and often holds HTML entities
@@ -232,6 +328,12 @@ as before under every unfiltered invocation; no retagging is required, and
 tagging is purely additive when an agent chooses to start. Item deduplication is
 untouched: tags live on `feeds`, while the dedup key stays `(feed_url,
 dedup_key)`.
+
+**Database schema 4.** Local feeds and the rate-limit count add two columns to
+`feeds`. The migration is applied automatically on first use, like the others.
+Existing feeds become fetched feeds with a rate-limit count of zero, and behave as
+before. The output contract is unaffected: `schema_version` in every envelope stays
+1.
 
 There is no schema downgrade path, by design. An older binary run against a
 migrated store finds a stored version higher than its highest embedded

@@ -135,9 +135,10 @@ completed and the code summarizes the poll outcome), not failures.
 | 2    | Result: all targeted feeds failed (command completed)           |
 | 3    | Result: some feeds failed and some succeeded (command completed) |
 | 64   | Usage error, the CLI surface was misused (EX_USAGE)             |
-| 65   | Data error, stored schema is newer than this binary (EX_DATAERR) |
+| 65   | Data error, stored schema is newer than this binary, or an ingested document is not a feed (EX_DATAERR) |
 | 69   | Store unavailable, could not be opened or reached (EX_UNAVAILABLE) |
 | 70   | Internal error, a bug (EX_SOFTWARE)                             |
+| 74   | Input/output error, an ingested document could not be read (EX_IOERR) |
 | 78   | Configuration error (EX_CONFIG)                                 |
 | 130  | Interrupted by SIGINT                                            |
 | 143  | Terminated by SIGTERM                                            |
@@ -344,6 +345,7 @@ predictable.
 | `rm <url\|alias>`  | Unsubscribe.                                                                                                                                            |
 | `list`             | List subscriptions with status, alias, failure count, last error.                                                                                       |
 | `poll [feed...]`   | Poll due feeds (or the named feeds), report new items, update state.                                                                                    |
+| `ingest <feed>`    | Record a feed document the caller supplies, without any request.                                                                                        |
 | `items`            | Query stored item history with filters, sorting, and pagination.                                                                                        |
 | `prune`            | Delete stored item history by age or per-feed count, preserving dedup state.                                                                            |
 | `discover <url>`   | Read-only: list candidate feeds autodiscovered or probed from a URL.                                                                                    |
