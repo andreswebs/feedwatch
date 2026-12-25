@@ -107,6 +107,18 @@ func (c Config) Validate() error {
 	if c.Timeout <= 0 {
 		return fmt.Errorf("%w: timeout must be positive, got %s", core.ErrConfig, c.Timeout)
 	}
+	if c.PerHostDelay < 0 {
+		return fmt.Errorf("%w: per-host delay must not be negative, got %s", core.ErrConfig, c.PerHostDelay)
+	}
+	if c.RetryAttempts < 1 {
+		return fmt.Errorf("%w: retry attempts must be at least 1, got %d", core.ErrConfig, c.RetryAttempts)
+	}
+	if c.FailureThreshold < 0 {
+		return fmt.Errorf("%w: failure threshold must not be negative, got %d", core.ErrConfig, c.FailureThreshold)
+	}
+	if c.MaxBackoff <= 0 {
+		return fmt.Errorf("%w: max backoff must be positive, got %s", core.ErrConfig, c.MaxBackoff)
+	}
 	switch c.Format {
 	case "json", "text":
 	default:

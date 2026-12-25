@@ -68,6 +68,30 @@ func globalFlags(base feedwatch.Config) []cliv3.Flag {
 			Usage: "overall deadline per feed",
 			Value: base.Timeout,
 		},
+		&cliv3.DurationFlag{
+			Name:    "per-host-delay",
+			Usage:   "delay between requests to the same host; 0 disables it",
+			Value:   base.PerHostDelay,
+			Sources: cliv3.EnvVars("FEEDWATCH_PER_HOST_DELAY"),
+		},
+		&cliv3.IntFlag{
+			Name:    "retry-attempts",
+			Usage:   "attempts per feed within one invocation; 1 disables retries",
+			Value:   base.RetryAttempts,
+			Sources: cliv3.EnvVars("FEEDWATCH_RETRY_ATTEMPTS"),
+		},
+		&cliv3.IntFlag{
+			Name:    "failure-threshold",
+			Usage:   "consecutive failures before a feed is disabled; 0 never disables",
+			Value:   base.FailureThreshold,
+			Sources: cliv3.EnvVars("FEEDWATCH_FAILURE_THRESHOLD"),
+		},
+		&cliv3.DurationFlag{
+			Name:    "max-backoff",
+			Usage:   "longest wait before a failing or rate-limited feed is due again",
+			Value:   base.MaxBackoff,
+			Sources: cliv3.EnvVars("FEEDWATCH_MAX_BACKOFF"),
+		},
 		&cliv3.StringFlag{
 			Name:  "proxy",
 			Usage: "outbound HTTP proxy `URL`",

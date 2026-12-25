@@ -142,6 +142,18 @@ func TestGoldenConfigError(t *testing.T) {
 	h.run("err/config_concurrency", 78, "--concurrency", "0", "list")
 }
 
+// TestGoldenPolitenessConfigErrors covers the invalid politeness and lifecycle
+// settings, each exiting 78 before the store is opened: the store path does not
+// exist, so an earlier open would exit 69 instead.
+func TestGoldenPolitenessConfigErrors(t *testing.T) {
+	h := newGoldenHarness(t, "")
+	h.db = filepath.Join(t.TempDir(), "missing-dir", "feedwatch.db")
+	h.run("err/config_per_host_delay", 78, "--per-host-delay", "-1s", "list")
+	h.run("err/config_retry_attempts", 78, "--retry-attempts", "0", "list")
+	h.run("err/config_failure_threshold", 78, "--failure-threshold", "-1", "list")
+	h.run("err/config_max_backoff", 78, "--max-backoff", "0s", "list")
+}
+
 // TestGoldenStoreUnavailable covers exit 69 (EX_UNAVAILABLE): a --db whose parent
 // directory does not exist cannot be opened, so the store-unavailable failure
 // maps to 69 with the error envelope on stderr and empty stdout. The bad path is

@@ -1,0 +1,1 @@
+{"schema_version":1,"ok":false,"error":{"code":"config_error","message":"configuration error: failure threshold must not be negative, got -1","hint":"check the configuration flags and environment variables"}}

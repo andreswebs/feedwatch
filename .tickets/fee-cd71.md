@@ -1,6 +1,6 @@
 ---
 id: fee-cd71
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-24T21:43:15Z
@@ -149,3 +149,13 @@ Record in the close note which files changed.
 - `make build` is green, goldens regenerated and reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:12:00Z**
+
+Added `--per-host-delay`, `--retry-attempts`, `--failure-threshold`, `--max-backoff` with their environment variables, range checks in `Config.Validate`, and `env` (an array) on every flag schema entry that has one. The design said `Env string`; corrected there to match this ticket.
+
+Unparseable values: a flag exits 64; an environment variable exits 70 as `internal_error`. The second is existing framework behavior shared with `FEEDWATCH_CONCURRENCY`, pinned by `TestUnparseablePolitenessValue` and raised for the owner.
+
+Goldens changed: all 17 `help/*.stdout` that print global options, `schema/all.stdout`, and four new `err/config_*` pairs.

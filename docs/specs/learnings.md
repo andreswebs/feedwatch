@@ -3423,3 +3423,13 @@ one.
   them.
 - An explicitly empty `--user-agent ""` also resolves to the default, since
   `New` cannot tell an empty value from an absent one.
+
+## fee-cd71: politeness and lifecycle flags
+
+- An invalid setting has three outcomes. Out of range is a configuration error
+  (exit 78) from `Config.Validate`. An unparseable flag is a usage error (exit
+  64) from the framework. An unparseable environment variable is an internal
+  error (exit 70), because the framework returns it without calling the usage
+  hook; that already held for `FEEDWATCH_CONCURRENCY` and is pinned by a test.
+- `Config.Validate` runs before the store opens, and the goldens prove it by
+  pointing `--db` at a missing directory: an earlier open would exit 69.

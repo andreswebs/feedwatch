@@ -75,6 +75,11 @@ func TestValidateRejectsBadRanges(t *testing.T) {
 		{"zero connect timeout", func(c *feedwatch.Config) { c.ConnectTimeout = 0 }},
 		{"negative timeout", func(c *feedwatch.Config) { c.Timeout = -time.Second }},
 		{"unknown format", func(c *feedwatch.Config) { c.Format = "yaml" }},
+		{"negative per-host delay", func(c *feedwatch.Config) { c.PerHostDelay = -time.Second }},
+		{"zero retry attempts", func(c *feedwatch.Config) { c.RetryAttempts = 0 }},
+		{"negative failure threshold", func(c *feedwatch.Config) { c.FailureThreshold = -1 }},
+		{"zero max backoff", func(c *feedwatch.Config) { c.MaxBackoff = 0 }},
+		{"negative max backoff", func(c *feedwatch.Config) { c.MaxBackoff = -time.Hour }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -100,6 +105,14 @@ func TestValidateRejectsUnscopedCredentialAsUsageError(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "t0ken") {
 		t.Errorf("error repeats the header value: %v", err)
+	}
+}
+
+func TestValidateAcceptsPolitenessBoundaries(t *testing.T) {
+	c := feedwatch.Defaults()
+	c.PerHostDelay, c.RetryAttempts, c.FailureThreshold, c.MaxBackoff = 0, 1, 0, time.Nanosecond
+	if err := c.Validate(); err != nil {
+		t.Fatalf("Validate() at the boundaries = %v, want nil", err)
 	}
 }
 

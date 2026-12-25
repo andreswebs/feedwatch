@@ -500,7 +500,7 @@ func DefaultUserAgent() string // "feedwatch/<version> (+https://github.com/andr
   resolves flag, then environment, then default (4.5).
 - Because they are ordinary global flags, the existing reflective `schema`
   output and the root help list them. The flag schema gains an optional `env`
-  field naming each flag's environment variable, filled for every flag that
+  field listing each flag's environment variables, filled for every flag that
   has one, since `schema` reported no environment variable before (4.11). The
   schema lists `--header` and `--host-header` with no default value, and no
   code path prints a configured value (8.12).
@@ -820,7 +820,7 @@ type FlagSchema struct {
     Type      string   `json:"type"`
     Default   any      `json:"default,omitempty"`
     Usage     string   `json:"usage,omitempty"`
-    Env       string   `json:"env,omitempty"`
+    Env       []string `json:"env,omitempty"`
     Separator string   `json:"separator,omitempty"`
 }
 ```
