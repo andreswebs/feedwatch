@@ -3,6 +3,7 @@ package poll
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/andreswebs/feedwatch/core"
@@ -15,7 +16,8 @@ import (
 // (304s contribute 0); newItems is the count of those items stored for the
 // first time. The count of feeds skipped as not-due is not derivable from
 // outcomes (those feeds are never fetched); the output-shaping stage adds it
-// from the selection result.
+// from the selection result. retryAt is the next-due time of each feed refused
+// with a 429, by feed URL.
 type pollTotals struct {
 	polled    int
 	fetched   int
@@ -23,6 +25,7 @@ type pollTotals struct {
 	failed    int
 	newByFeed map[string][]core.Item
 	renames   []core.FeedRename
+	retryAt   map[string]time.Time
 }
 
 // consume turns fetch/parse outcomes into persisted state, the dedup-and-consume
@@ -30,7 +33,8 @@ type pollTotals struct {
 // validators, assigns dedup keys and upserts items (returning only the unseen
 // ones), and records a success that reschedules the feed honoring its <ttl> or
 // interval. A failed outcome drives the failure lifecycle (count, backoff,
-// auto-disable) and is collected into the returned per-feed errors.
+// auto-disable), or the non-penalizing rate-limited one for a 429, and is
+// collected into the returned per-feed errors.
 //
 // The returned error is a hard, whole-invocation failure: a store write that
 // fails maps to a failure code (70, the internal/unclassified class) and aborts
@@ -39,13 +43,21 @@ type pollTotals struct {
 // failures are not errors here; they are the *core.FeedError slice the boundary
 // reports on stderr and maps to exit 2 or 3.
 func consume(ctx context.Context, d Deps, outcomes []feedOutcome) (pollTotals, []*core.FeedError, error) {
-	totals := pollTotals{polled: len(outcomes), newByFeed: make(map[string][]core.Item)}
+	totals := pollTotals{polled: len(outcomes), newByFeed: make(map[string][]core.Item), retryAt: make(map[string]time.Time)}
 	var feedErrs []*core.FeedError
 
 	for _, oc := range outcomes {
 		if oc.err != nil {
 			totals.failed++
 			feedErrs = append(feedErrs, oc.err)
+			if isRateLimited(oc.err) {
+				nextDue, err := d.recordRateLimited(ctx, oc)
+				if err != nil {
+					return totals, feedErrs, err
+				}
+				totals.retryAt[oc.feed.URL] = nextDue
+				continue
+			}
 			if err := d.recordFailure(ctx, oc); err != nil {
 				return totals, feedErrs, err
 			}
@@ -122,6 +134,39 @@ func (d Deps) recordFailure(ctx context.Context, oc feedOutcome) error {
 		return fmt.Errorf("record failure for %q: %w", oc.feed.URL, err)
 	}
 	return nil
+}
+
+// recordRateLimited drives the rate-limited lifecycle for a 429 outcome and
+// returns the feed's next-due time.
+func (d Deps) recordRateLimited(ctx context.Context, oc feedOutcome) (time.Time, error) {
+	interval := effectiveInterval(oc.feed.Interval, 0, d.DefaultInterval)
+	nextDue, err := RecordRateLimited(ctx, d.Store, d.Clock, oc.feed.URL, oc.err.Error(),
+		oc.err.RetryAfter, interval, d.MaxBackoff, d.FailureThreshold, d.Warn)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("record rate limit for %q: %w", oc.feed.URL, err)
+	}
+	return nextDue, nil
+}
+
+// recordDeferrals schedules the feeds a site cooldown kept from being requested.
+// On a store failure it returns the ones already recorded, so a partial result
+// claims no more than was persisted.
+func (d Deps) recordDeferrals(ctx context.Context, deferrals []Deferral) ([]Deferred, error) {
+	recorded := make([]Deferred, 0, len(deferrals))
+	for _, df := range deferrals {
+		interval := effectiveInterval(df.Feed.Interval, 0, d.DefaultInterval)
+		nextDue, err := RecordDeferred(ctx, d.Store, d.Clock, df.Feed.URL, df.Wait, interval, d.MaxBackoff)
+		if err != nil {
+			return recorded, fmt.Errorf("defer %q: %w", df.Feed.URL, err)
+		}
+		recorded = append(recorded, Deferred{FeedURL: df.Feed.URL, NextDue: nextDue})
+	}
+	return recorded, nil
+}
+
+// isRateLimited reports whether a feed's fetch was refused with an HTTP 429.
+func isRateLimited(err *core.FeedError) bool {
+	return err != nil && err.Category == core.CatHTTP && err.Status == http.StatusTooManyRequests
 }
 
 // effectiveInterval picks a feed's poll interval: its own configured interval

@@ -3477,3 +3477,12 @@ one.
 - `VerdictFor` reads the budget headers of successful responses only: the fetch
   client returns no result beside an HTTP error, and Requirement 2.2 asks for no
   more. A non-429 error that also declares a spent budget does not cool the site.
+
+## fee-4hr9: rate-limited and deferred lifecycle
+
+- A 429 never reaches `RecordFailure`, so it can neither add to the failure count
+  nor disable the feed; `feed_rate_limited` is the only signal, raised when the
+  count the store returned equals the threshold.
+- Deferrals are recorded after all outcomes. If a store write fails before or
+  during that step, the result lists only the deferrals already written, and the
+  rest simply stay due.

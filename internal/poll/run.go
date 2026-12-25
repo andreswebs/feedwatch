@@ -60,6 +60,19 @@ type Result struct {
 	Failed   int
 	Items    []core.Item
 	Renamed  []core.FeedRename
+
+	// Deferrals are the feeds not requested because their site went into a
+	// cooldown, in feed-selection order. They are outside Polled and Skipped.
+	Deferrals []Deferred
+	// RetryAt maps the URL of each feed refused with a 429, a subset of Failed,
+	// to its next-due time.
+	RetryAt map[string]time.Time
+}
+
+// Deferred is a feed left unrequested by a site cooldown and when it is next due.
+type Deferred struct {
+	FeedURL string
+	NextDue time.Time
 }
 
 // ExitCode derives the process exit code from the outcome summary, never from a
@@ -105,10 +118,14 @@ func Run(ctx context.Context, d Deps, names []string, force bool, filter core.Li
 	// successful uninterrupted run is never aborted by an arbitrary deadline and
 	// an interrupt mid-poll still durably records the completed work instead of
 	// aborting it with a context-canceled store write.
-	outcomes, _ := orchestrate(ctx, d, feeds)
+	outcomes, deferrals := orchestrate(ctx, d, feeds)
 	persistCtx, stop := graceAfterCancel(ctx, persistGrace)
 	defer stop()
 	totals, feedErrs, err := consume(persistCtx, d, outcomes)
+	var deferred []Deferred
+	if err == nil {
+		deferred, err = d.recordDeferrals(persistCtx, deferrals)
+	}
 	res := Result{
 		Polled:   totals.polled,
 		Skipped:  skipped,
@@ -118,11 +135,11 @@ func Run(ctx context.Context, d Deps, names []string, force bool, filter core.Li
 		Failed:   totals.failed,
 		Items:    orderedItems(feeds, totals),
 		Renamed:  totals.renames,
+
+		Deferrals: deferred,
+		RetryAt:   totals.retryAt,
 	}
-	if err != nil {
-		return res, feedErrs, err
-	}
-	return res, feedErrs, nil
+	return res, feedErrs, err
 }
 
 // orderedItems flattens the per-feed new items accumulated in totals into

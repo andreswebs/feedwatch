@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"net/http"
 	"slices"
 	"time"
 
@@ -145,7 +144,7 @@ func waitSeconds(d time.Duration) int64 {
 // resets. An err from parsing a received body does not hide what its response
 // headers said.
 func VerdictFor(res core.FetchResult, err *core.FeedError) Verdict {
-	if err != nil && err.Status == http.StatusTooManyRequests {
+	if isRateLimited(err) {
 		return Verdict{Cooldown: true, Wait: err.RetryAfter}
 	}
 	if res.RateLimit.Exhausted && res.RateLimit.Wait > 0 {

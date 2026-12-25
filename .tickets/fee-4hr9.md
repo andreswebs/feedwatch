@@ -1,6 +1,6 @@
 ---
 id: fee-4hr9
-status: open
+status: closed
 deps: [fee-w4yo, fee-ktbs]
 links: []
 created: 2026-12-24T21:43:15Z
@@ -157,3 +157,17 @@ comment `**Feature: 004-improvements, Property N: <property text>**`.
 - `make build` is green.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:22:55Z**
+
+Done. `RecordRateLimited` and `RecordDeferred` in `internal/poll/lifecycle.go`;
+`consume` routes HTTP 429 to the first, and `Run` records the lane runner's
+deferrals after the outcomes, on the detached persistence context.
+
+For `fee-xhf5`: `poll.Result.Deferrals` (`FeedURL`, `NextDue`, selection order)
+and `poll.Result.RetryAt` (feed URL to next-due time, 429 failures only) are
+ready to render. Deferred feeds are outside `Polled` and `Skipped`.
+
+The warning's `rate_limited` detail is the consecutive count.

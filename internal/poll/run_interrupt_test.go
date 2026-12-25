@@ -47,6 +47,20 @@ func (s ctxCheckStore) RecordFailure(ctx context.Context, url string, cat core.C
 	return s.InMemoryStore.RecordFailure(ctx, url, cat, msg, at, nextDue)
 }
 
+func (s ctxCheckStore) RecordRateLimited(ctx context.Context, url, msg string, at, nextDue time.Time) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	return s.InMemoryStore.RecordRateLimited(ctx, url, msg, at, nextDue)
+}
+
+func (s ctxCheckStore) Defer(ctx context.Context, url string, nextDue time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return s.InMemoryStore.Defer(ctx, url, nextDue)
+}
+
 // pausingFetcher returns immediately for the fast URL and blocks any other URL
 // until the context is cancelled, then fails it. Each path signals once it is
 // entered so a test can wait until the fast feed has completed and the slow one
