@@ -330,8 +330,9 @@ The rules:
   `Proxy-Authorization` are refused by `--header`, because every publisher would
   receive them.
 - **Some names are refused in both forms**, because feedwatch manages them:
-  `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `If-None-Match`,
-  and `If-Modified-Since`.
+  `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Accept-Encoding`,
+  `If-None-Match`, and `If-Modified-Since`. Responses are already requested
+  compressed.
 - **A redirect to another host drops the first host's headers.** The new host
   receives the global headers and its own.
 - **A redirect carries no `Referer`**, because the previous address may hold a

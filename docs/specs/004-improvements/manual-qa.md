@@ -402,7 +402,7 @@ fixture server, and the variables and helper above.
   ```sh
   subscribe "${FIX}/feeds/rss20.xml"
   for entry in 'Authorization: qa-placeholder' 'Cookie: qa-placeholder' 'Host: qa-placeholder' \
-    'If-None-Match: qa-placeholder' 'no colon' ': qa-placeholder'; do
+    'If-None-Match: qa-placeholder' 'Accept-Encoding: qa-placeholder' 'no colon' ': qa-placeholder'; do
     feedwatch --header "${entry}" poll; echo "exit=$?"
   done
   FEEDWATCH_HOST_HEADERS='qa-placeholder' feedwatch poll; echo "exit=$?"

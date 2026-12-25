@@ -1,6 +1,6 @@
 ---
 id: fee-vkex
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-25T12:05:40Z
@@ -69,3 +69,13 @@ its letter case, with exit 64, from flags and from environment variables.
 - `make build` is green, and any regenerated golden was reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T12:12:49Z**
+
+Done. `Accept-Encoding` is in `managedHeaders` in `core/headers.go`, so it is
+refused at both scopes, in any letter case, from flags and the environment. The
+generator of design Property 12 keeps its own list of names and gained this one.
+`docs/library.md` and `CHANGELOG.md` do not list the refused names, so neither
+changed.

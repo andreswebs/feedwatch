@@ -188,7 +188,7 @@ type caseVariant struct{ Managed, Credential string }
 func (caseVariant) Generate(r *rand.Rand, _ int) reflect.Value {
 	return reflect.ValueOf(caseVariant{
 		Managed: randCase(r, pick(r, []string{
-			"Host", "Content-Length", "Transfer-Encoding", "Connection", "If-None-Match", "If-Modified-Since",
+			"Host", "Content-Length", "Transfer-Encoding", "Connection", "Accept-Encoding", "If-None-Match", "If-Modified-Since",
 		})),
 		Credential: randCase(r, pick(r, []string{"Authorization", "Cookie", "Proxy-Authorization"})),
 	})

@@ -129,6 +129,14 @@ func TestRejectedHeaders(t *testing.T) {
 			args: []string{"--header", "Host: " + secret},
 			want: []string{"Host", "entry 1 of --header"},
 		},
+		"managed name for one host": {
+			args: []string{"--host-header", "a.example=accept-encoding: " + secret},
+			want: []string{"Accept-Encoding", "entry 1 of --host-header"},
+		},
+		"managed name from the environment": {
+			env:  map[string]string{"FEEDWATCH_HEADERS": "Accept-Encoding: " + secret},
+			want: []string{"Accept-Encoding", "entry 1 of FEEDWATCH_HEADERS"},
+		},
 		"control character": {
 			args: []string{"--header", "X-Token: " + secret + "\r\nX-Injected: 1"},
 			want: []string{"X-Token", "entry 1 of --header"},

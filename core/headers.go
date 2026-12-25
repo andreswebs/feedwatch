@@ -68,6 +68,7 @@ var managedHeaders = []string{
 	"Content-Length",
 	"Transfer-Encoding",
 	"Connection",
+	"Accept-Encoding",
 	"If-None-Match",
 	"If-Modified-Since",
 }
