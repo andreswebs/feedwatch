@@ -154,8 +154,10 @@ func (a *App) Import(ctx context.Context, req ImportRequest) (ImportResult, erro
 			continue
 		}
 
+		// Export labels a feed that has no alias with its address, since OPML
+		// requires a label, so that label is not a name to keep.
 		alias := ""
-		if c.title != "" && !aliases[c.title] {
+		if c.title != "" && c.title != c.url && !aliases[c.title] {
 			alias = c.title
 		}
 

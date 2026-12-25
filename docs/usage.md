@@ -899,6 +899,10 @@ transient-retry policy as other fetches, and a feed that fails to fetch or parse
 is recorded in `failed` rather than subscribed. `export` writes the current
 subscriptions and aliases as valid OPML 2.0.
 
+A feed without an alias stays without one: `export` labels it with its address,
+because OPML requires a label, and `import` does not take a feed's own address as
+its alias.
+
 Tags round-trip through the OPML `category` attribute, per the OPML 2.0
 convention: `export` writes each feed's tags comma-separated (and omits the
 attribute entirely for an untagged feed), and `import` reads `category` back

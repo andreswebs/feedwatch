@@ -1,6 +1,6 @@
 ---
 id: fee-1plo
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-25T12:05:40Z
@@ -77,3 +77,15 @@ exactly: `export` writes both from the same value.
 - `make build` is green, and any regenerated golden was reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T12:13:19Z**
+
+Done. The candidate loop in `import.go` leaves the alias empty when the outline's
+label equals the entry's address. `export` is unchanged. The round-trip test is
+now `TestSubscriptionsRoundTrip` and covers feeds of both kinds without an alias,
+and an alias that is a different URL.
+
+`CHANGELOG.md` has no "Fixed" section for this release, so the entry is under
+"Changed".

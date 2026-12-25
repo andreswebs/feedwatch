@@ -3597,3 +3597,9 @@ one.
   outside `OnUsageError`. `classifyEnvError` reads the variables again through fresh
   flags and compares the errors, so it does not match the library's wording, and a
   bad variable that a flag overrides is not blamed for another failure.
+
+## fee-1plo: a feed's address is not its alias
+
+- This replaces the round-trip behavior recorded under fee-2zq2. The label is
+  compared exactly with the entry's own address, which is what `export` writes; a
+  label that is some other URL is still a name somebody chose.

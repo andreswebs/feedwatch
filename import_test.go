@@ -346,17 +346,20 @@ func storedTags(t *testing.T, st interface {
 	return nil
 }
 
-// TestLocalFeedRoundTrips covers a backup holding both kinds of feed: imported
-// into a fresh store with validation on, each comes back with its kind, alias,
-// and tags, and the local identifier is never requested. A second import of the
+// TestSubscriptionsRoundTrip covers a backup holding both kinds of feed: imported
+// into a fresh store with validation on, each comes back with its kind, tags, and
+// alias, or the lack of one, and the local identifier is never requested. A second import of the
 // same document skips both.
-func TestLocalFeedRoundTrips(t *testing.T) {
+func TestSubscriptionsRoundTrip(t *testing.T) {
 	const fetched, local = "https://a.example/feed.xml", "https://example.org/source"
 	ctx := context.Background()
 	source, srcStore, _ := newTestApp(t)
 	want := []core.Feed{
 		{URL: fetched, Alias: "alpha", Tags: []string{"ai"}, Source: core.SourceHTTP},
 		{URL: local, Alias: "source", Tags: []string{"agents", "news"}, Source: core.SourceLocal},
+		{URL: "https://b.example/feed.xml", Source: core.SourceHTTP},
+		{URL: "urn:example:unnamed", Source: core.SourceLocal},
+		{URL: "https://c.example/feed.xml", Alias: "https://c.example/", Source: core.SourceHTTP},
 	}
 	for _, f := range want {
 		if _, err := srcStore.AddFeed(ctx, f); err != nil {
@@ -369,14 +372,18 @@ func TestLocalFeedRoundTrips(t *testing.T) {
 	}
 
 	target, dstStore, fetcher, parser := newNetworkApp(t)
-	registerFeed(fetcher, parser, fetched, "Alpha")
+	for _, f := range want {
+		if f.Source == core.SourceHTTP {
+			registerFeed(fetcher, parser, f.URL, "Title")
+		}
+	}
 	req := feedwatch.ImportRequest{OPML: []byte(exported.OPML), Validate: true}
 	res, err := target.Import(ctx, req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Added != 2 || res.Skipped != 0 || len(res.Failed) != 0 {
-		t.Fatalf("added/skipped/failed = %d/%d/%v, want 2/0/none", res.Added, res.Skipped, res.Failed)
+	if res.Added != len(want) || res.Skipped != 0 || len(res.Failed) != 0 {
+		t.Fatalf("added/skipped/failed = %d/%d/%v, want %d/0/none", res.Added, res.Skipped, res.Failed, len(want))
 	}
 	for _, w := range want {
 		got, err := dstStore.GetFeed(ctx, w.URL)
@@ -392,8 +399,8 @@ func TestLocalFeedRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Added != 0 || res.Skipped != 2 || len(res.Failed) != 0 {
-		t.Errorf("second import added/skipped/failed = %d/%d/%v, want 0/2/none", res.Added, res.Skipped, res.Failed)
+	if res.Added != 0 || res.Skipped != len(want) || len(res.Failed) != 0 {
+		t.Errorf("second import added/skipped/failed = %d/%d/%v, want 0/%d/none", res.Added, res.Skipped, res.Failed, len(want))
 	}
 	if n := len(fetcher.Requests(local)); n != 0 {
 		t.Errorf("the local identifier was requested %d times, want none", n)

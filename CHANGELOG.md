@@ -73,6 +73,10 @@ releases.
   78, `config_error`) that names the variable. `FEEDWATCH_CONCURRENCY=abc` and
   `FEEDWATCH_FORMAT=yaml` used to exit 70 as an internal error.
 
+- **`import` no longer turns a feed's own address into its alias.** `export` labels
+  a feed without an alias with its address, so a restored backup used to give such
+  a feed an alias. Feeds imported by an earlier version keep theirs.
+
 - The `items` stderr info line emitted when a publication-axis `--since`/
   `--until` window excludes undated items now carries a `hint` attribute
   naming `--time-field fetched`, the axis on which no item is ever excluded

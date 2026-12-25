@@ -687,6 +687,7 @@ fixture server, and the variables and helper above.
   ```sh
   curl --silent "${FIX}/feeds/atom.xml" | feedwatch ingest "${FIX}/feeds/ttl.xml" --create --alias source --tag news >/dev/null
   feedwatch add "${FIX}/feeds/rss20.xml" --alias fetched --tag ai >/dev/null
+  feedwatch add "${FIX}/feeds/atom.xml" >/dev/null
   feedwatch export -o backup.opml
   feedwatch --db "${FEEDWATCH_DB}.second" import backup.opml
   feedwatch --db "${FEEDWATCH_DB}.second" list | jq -c '.feeds[] | [.alias, .source, .tags]'
@@ -694,8 +695,9 @@ fixture server, and the variables and helper above.
   feedwatch --db "${FEEDWATCH_DB}.second" import backup.opml
   ```
 
-- **Expected:** `added` 2; `fetched` is `http` with `["ai"]`, and `source` is
-  `local` with `["news"]`; 0 items; then `skipped` 2. The log has no request for
+- **Expected:** `added` 3; `fetched` is `http` with `["ai"]`, `source` is `local`
+  with `["news"]`, and the third feed has a `null` alias, not its address; 0 items;
+  then `skipped` 3. The log has no request for
   `/feeds/ttl.xml`.
 
 #### TC-OPML-LOCAL-003: Unusable entries fail one by one (P1)
@@ -766,7 +768,7 @@ fixture server, and the variables and helper above.
 | 8.12, 8.13 secrecy                            | TC-HEADERS-004, TC-HEADERS-005                                             |
 | 9.1 to 9.8, 9.15 to 9.20 `ingest`             | TC-INGEST-001, TC-INGEST-002, TC-INGEST-003                                |
 | 9.9 to 9.14 local feeds elsewhere             | TC-LOCAL-001, TC-LOCAL-002, TC-LOCAL-003                                   |
-| 9.24 to 9.27, 10.6 OPML                       | TC-OPML-LOCAL-001, TC-OPML-LOCAL-002, TC-OPML-LOCAL-003                    |
+| 9.24 to 9.28, 10.6 OPML                       | TC-OPML-LOCAL-001, TC-OPML-LOCAL-002, TC-OPML-LOCAL-003                    |
 | 10.7, 10.8 no disabling, no carried cooldown  | TC-RATELIMIT-003, TC-RATELIMIT-005                                         |
 | 11.1 to 11.10 repeatable flags                | TC-FLAGVALUES-001 to TC-FLAGVALUES-004                                     |
 | 12.1, 12.2 unexpected arguments               | TC-ARGS-001, TC-ARGS-002                                                   |
