@@ -151,4 +151,7 @@ func TestTagsRejectsPositionalArgument(t *testing.T) {
 	if res.out != "" {
 		t.Errorf("stdout = %q, want empty on a usage failure", res.out)
 	}
+	if !strings.Contains(res.err, "feedwatch list --tag extra") {
+		t.Errorf("stderr = %q, want it to point to list --tag", res.err)
+	}
 }

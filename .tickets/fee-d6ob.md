@@ -1,6 +1,6 @@
 ---
 id: fee-d6ob
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-25T12:05:39Z
@@ -99,3 +99,23 @@ says to write flags before the `-` argument, as in `import --no-validate -`.
 - `make build` is green, and any regenerated golden was reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T12:11:33Z**
+
+Done. `refuseExtraArgs` in `internal/command/extraargs.go` wraps the action of
+every command in `newRoot`, so a new command is covered; `help` and `completion`
+are covered too.
+
+One correction to the evidence above: at a bare `-` the framework discards the
+arguments after it instead of leaving them over, so a check of the leftovers
+alone could not catch `import - --no-validate`. `keepArgsAfterDash` rewrites the
+arguments so they survive.
+
+The help command is created while the framework runs, so it is wrapped in the
+`Before` hook, the first place that can see it. `list help x` and
+`list --help x`, which exited 70, now exit 64.
+
+A configuration error (78) or a refused header entry still wins over an
+unexpected argument, because global settings are resolved first.

@@ -28,6 +28,11 @@ releases.
   selected. `--tag`, `--fields`, and the `--add`, `--remove`, and `--set` flags of
   `tag` still accept comma-separated values.
 
+- **Breaking: every command refuses arguments it does not use** (exit 64). They
+  were ignored, so `list extra` ran as `list`, and `import - --no-validate`
+  validated every feed. Write flags before the `-` that stands for standard input:
+  `import --no-validate -`.
+
 - **The default user agent identifies the tool and its version**:
   `feedwatch/<version> (+https://github.com/andreswebs/feedwatch)` instead of
   `feedwatch`. A publisher that allow-lists the old string must be told, or set

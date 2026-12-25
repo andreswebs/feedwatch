@@ -3577,3 +3577,16 @@ one.
   runs after it, so one deletion in the hook removes the automatic value and keeps
   a configured one. It must stay ahead of the hook's early returns: tests run over
   loopback, where the private origin returns early.
+
+## fee-d6ob: unexpected arguments
+
+- At a bare `-` the CLI library does not merely stop reading flags: it discards
+  every argument after it, so `cmd.Args()` cannot show what was lost.
+  `keepArgsAfterDash` inserts `--` before the first positional `-`, which makes the
+  rest arrive as arguments. It has to tell a positional `-` from a flag value, as
+  in `--db -`, so it looks the flags up on the command being invoked.
+- `FlagBase.IsBoolFlag` is false until the flag has been parsed once. Use
+  `TakesValue` to classify a flag before a run.
+- The framework gives every command a nested `help`, so `list help x` is a lookup
+  of a topic, not an argument of `list`. A command without a `CommandNotFound`
+  callback turned that into an internal error (70).

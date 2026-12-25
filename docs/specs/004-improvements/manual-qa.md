@@ -486,6 +486,38 @@ fixture server, and the variables and helper above.
 
 - **Expected:** `["--feed",null]`, `["--tag",","]`, and `["--fields",","]`.
 
+### Module: Unexpected Arguments (ARGS)
+
+#### TC-ARGS-001: An argument a command does not use is refused (P0)
+
+- **Steps:**
+
+  ```sh
+  feedwatch list stray; echo "exit=$?"
+  feedwatch export stray; echo "exit=$?"
+  feedwatch migrate stray; echo "exit=$?"
+  feedwatch schema list stray; echo "exit=$?"
+  feedwatch completion bash stray; echo "exit=$?"
+  feedwatch help list stray; echo "exit=$?"
+  ls "${FEEDWATCH_DB}"
+  ```
+
+- **Expected:** six usage errors naming `stray`, each with exit 64, and no store
+  file: nothing was opened.
+
+#### TC-ARGS-002: Flags go before the `-` for standard input (P0)
+
+- **Steps:**
+
+  ```sh
+  OPML="<opml version=\"2.0\"><body><outline type=\"rss\" text=\"a\" xmlUrl=\"${FIX}/feeds/rss20.xml\"/></body></opml>"
+  printf '%s' "${OPML}" | feedwatch import - --no-validate; echo "exit=$?"
+  printf '%s' "${OPML}" | feedwatch import --no-validate -; echo "exit=$?"
+  ```
+
+- **Expected:** the first exits 64 with a message that shows `import
+  --no-validate -`. The second exits 0 with `"added":1`. The log shows no request.
+
 ### Module: Hints (HINT)
 
 #### TC-HINT-001: Refused feeds say what to change (P1)
@@ -722,10 +754,11 @@ fixture server, and the variables and helper above.
 | 9.24 to 9.27, 10.6 OPML                       | TC-OPML-LOCAL-001, TC-OPML-LOCAL-002, TC-OPML-LOCAL-003                    |
 | 10.7, 10.8 no disabling, no carried cooldown  | TC-RATELIMIT-003, TC-RATELIMIT-005                                         |
 | 11.1 to 11.10 repeatable flags                | TC-FLAGVALUES-001 to TC-FLAGVALUES-004                                     |
+| 12.1, 12.2 unexpected arguments               | TC-ARGS-001, TC-ARGS-002                                                   |
 
 These criteria have no manual case, because automated tests or a reading of the
-document cover them better: 2.4 under load, 3.8, 3.13, 3.15, 8.11, 9.21 to 9.23, and 11.13
-(automated tests); 4.12, 6.4, 6.5, 8.14, 8.15, 11.11, 11.12, and 11.14 (the user and
+document cover them better: 2.4 under load, 3.8, 3.13, 3.15, 8.11, 9.21 to 9.23, 11.13, and
+12.3 (automated tests); 4.12, 6.4, 6.5, 8.14, 8.15, 11.11, 11.12, and 11.14 (the user and
 library guides); 10.1 to 10.5, 10.9, and 10.10 (review).
 
 ## Execution Report Template

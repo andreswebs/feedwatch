@@ -201,6 +201,12 @@ Settings are checked before any request is sent. An out-of-range setting, such a
 (exit 78). A header entry that is malformed, or that feedwatch refuses to send, is
 a usage error (exit 64; see [Request headers](#request-headers)).
 
+An argument that a command does not use is also a usage error, raised before the
+store is opened or anything is read: `feedwatch list extra` fails instead of
+ignoring `extra`. Write flags **before** a `-` that stands for standard input:
+`feedwatch import --no-validate -` works, and `feedwatch import - --no-validate`
+is refused, because everything after the `-` counts as an argument.
+
 Lane selection adds no new codes; its misuses are ordinary usage errors (exit
 64), raised before any work is done:
 
@@ -909,7 +915,7 @@ Options:
 
 - `--no-validate` - subscribe every syntactically valid feed without fetching
   it (fast bulk-add). A successful import then does not imply the feeds are
-  reachable.
+  reachable. When reading stdin, write it before the `-`.
 - `export --tag <name>` - export only feeds carrying this tag (repeatable, or
   comma-separated), so one lane becomes one OPML document.
 - `export --match <all|any>` - multi-tag semantics; `all` by default.

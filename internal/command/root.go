@@ -34,7 +34,8 @@ func runCustom(ctx context.Context, args []string, deps Deps, customize func(*cl
 	}
 	neutralize(cmd)
 
-	runErr := cmd.Run(ctx, append([]string{rootName}, separateVerbatimValues(cmd, args)...))
+	args = keepArgsAfterDash(cmd, separateVerbatimValues(cmd, args))
+	runErr := cmd.Run(ctx, append([]string{rootName}, args...))
 	r := errRenderer(deps, cmd)
 
 	// A void framework callback (unknown command, unsupported completion shell)
@@ -59,6 +60,12 @@ func newRoot(d Deps, cbErr *error) *cliv3.Command {
 		Usage:   "print version information",
 	})
 
+	commands := d.commands()
+	for _, c := range commands {
+		refuseExtraArgs(c, 0)
+		c.CommandNotFound = commandNotFound(cbErr)
+	}
+
 	return &cliv3.Command{
 		Name:                  rootName,
 		Usage:                 "agent-first watcher for RSS and Atom feeds",
@@ -67,9 +74,12 @@ func newRoot(d Deps, cbErr *error) *cliv3.Command {
 		ConfigureShellCompletionCommand: func(c *cliv3.Command) {
 			neutralize(c)
 			c.CommandNotFound = completionShellNotFound(cbErr)
+			for _, shell := range c.Commands {
+				refuseExtraArgs(shell, 0)
+			}
 		},
 		Flags:           flags,
-		Commands:        d.commands(),
+		Commands:        commands,
 		Writer:          d.Out,
 		ErrWriter:       d.Err,
 		Before:          d.before(),
@@ -127,6 +137,13 @@ func (d Deps) before() cliv3.BeforeFunc {
 		if cmd.Bool("version") {
 			_ = writeVersion(d.Out, cmd.String("format"), d.Version)
 			return ctx, exitError{code: 0}
+		}
+
+		// The framework adds its help command while it runs, so this hook is the
+		// first place that can reach it. Help reads its one topic from the
+		// leftovers instead of declaring an argument.
+		if help := cmd.Command("help"); help != nil {
+			refuseExtraArgs(help, 1)
 		}
 
 		cfg := buildConfig(feedwatch.Defaults(), cmd)

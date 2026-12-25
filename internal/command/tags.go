@@ -2,12 +2,10 @@ package command
 
 import (
 	"context"
-	"fmt"
 
 	cliv3 "github.com/urfave/cli/v3"
 
 	"github.com/andreswebs/feedwatch"
-	"github.com/andreswebs/feedwatch/core"
 )
 
 // tagsCommand registers the tags subcommand: report the lane vocabulary, every
@@ -33,15 +31,6 @@ func (d Deps) tagsAction(ctx context.Context, cmd *cliv3.Command) error {
 		return err
 	}
 	defer func() { _ = app.Close() }()
-
-	if arg := cmd.Args().First(); arg != "" {
-		return &core.FeedError{
-			Category: core.CatUsage,
-			Message: fmt.Sprintf("tags takes no arguments, got %q; "+
-				"run 'feedwatch list --tag %s' to list the feeds in a lane", arg, arg),
-			Err: core.ErrUsage,
-		}
-	}
 
 	var req feedwatch.TagsRequest
 	if err := bind(cmd, &req); err != nil {
