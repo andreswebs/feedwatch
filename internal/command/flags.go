@@ -17,7 +17,7 @@ import (
 // precedence is flags > environment > defaults. Defaults mirror feedwatch.Defaults
 // and the documented default table.
 func globalFlags(base feedwatch.Config) []cliv3.Flag {
-	return []cliv3.Flag{
+	flags := []cliv3.Flag{
 		&cliv3.StringFlag{
 			Name:    "db",
 			Usage:   "store location: a filesystem `PATH` or a postgres:// DSN",
@@ -115,6 +115,7 @@ func globalFlags(base feedwatch.Config) []cliv3.Flag {
 			Value: base.AllowPrivate,
 		},
 	}
+	return append(flags, headerFlags()...)
 }
 
 // oneOf builds a validator that rejects any value outside the allowed set,

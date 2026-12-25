@@ -129,6 +129,11 @@ func (d Deps) before() cliv3.BeforeFunc {
 		}
 
 		cfg := buildConfig(feedwatch.Defaults(), cmd)
+		headers, err := resolveHeaders(cmd)
+		if err != nil {
+			return ctx, err
+		}
+		cfg.Headers = headers
 		if err := cfg.Validate(); err != nil {
 			return ctx, err
 		}

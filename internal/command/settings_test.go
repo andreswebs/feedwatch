@@ -114,6 +114,8 @@ func TestSchemaReportsEnvironmentVariables(t *testing.T) {
 		"--retry-attempts":    {"FEEDWATCH_RETRY_ATTEMPTS"},
 		"--failure-threshold": {"FEEDWATCH_FAILURE_THRESHOLD"},
 		"--max-backoff":       {"FEEDWATCH_MAX_BACKOFF"},
+		"--header":            {"FEEDWATCH_HEADERS"},
+		"--host-header":       {"FEEDWATCH_HOST_HEADERS"},
 		"--quiet":             nil,
 	} {
 		if !slices.Equal(got[name], want) {

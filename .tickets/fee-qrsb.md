@@ -1,6 +1,6 @@
 ---
 id: fee-qrsb
-status: open
+status: closed
 deps: [fee-3mmh, fee-nkfh, fee-cd71, fee-t1ek, fee-o5ua]
 links: []
 created: 2026-12-24T21:43:15Z
@@ -142,3 +142,24 @@ changed files in the close note.
   them present.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:16:41Z**
+
+Done. `internal/command/headers.go` declares both flags as `verbatimFlag`, reads
+the two variables itself, and merges with `core.MergeHeaders`. Read with
+`cmd.StringSlice` (`verbatimValues` was never needed, see `fee-t1ek`). Parsing
+happens in the root `Before` hook, before `Config.Validate`, so every rejection
+exits 64 before the store opens.
+
+Tests use the production fetcher and store against a loopback server, and check
+all output streams for the secret at debug level, including on usage errors.
+
+Goldens changed: every `help/*.stdout`, since each prints the global options and
+the column widened, plus `schema/all.stdout`.
+
+Entries with a well-formed header name but an unquoted value
+(`--header X-Token: abc`) leave `abc` as a positional argument, which the
+unknown-command error prints. The shell split it, so it is not a header value to
+feedwatch; the docs ticket should show the quoting.

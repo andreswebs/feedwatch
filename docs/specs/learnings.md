@@ -3454,3 +3454,13 @@ one.
   struct, because the contract is that the `separator` key is absent for a flag
   that does not split. A new comma-splitting flag must also be added to the
   name list in that test.
+
+## fee-qrsb: header flags
+
+- The header variables are read by the frontend, not declared as flag sources: a
+  set flag replaces its whole source in the framework, while a header flag must
+  replace only the header it names. The schema takes the variable names from
+  `headerEnv`, and the usage text names them because `[$NAME]` is printed only
+  for sources.
+- An entry error gives the source and position ("entry 2 of
+  `FEEDWATCH_HEADERS`"), never the entry, which may be a bare credential.
