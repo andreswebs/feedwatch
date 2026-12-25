@@ -187,7 +187,7 @@ completed and the code summarizes the poll outcome), not failures.
 | 69   | Store unavailable: the store could not be opened or reached (`EX_UNAVAILABLE`). |
 | 70   | Internal error, a bug (`EX_SOFTWARE`).                           |
 | 74   | Input/output error: the document given to `ingest` could not be read (`EX_IOERR`). |
-| 78   | Configuration error: invalid configuration (`EX_CONFIG`).       |
+| 78   | Configuration error: an out-of-range setting, or an environment variable that cannot be read (`EX_CONFIG`). |
 | 130  | Interrupted by `SIGINT`.                                         |
 | 143  | Terminated by `SIGTERM`.                                         |
 
@@ -198,7 +198,10 @@ and the 2-63 range are reserved for result classes.
 
 Settings are checked before any request is sent. An out-of-range setting, such as
 `--retry-attempts 0` or a negative `--per-host-delay`, is a configuration error
-(exit 78). A header entry that is malformed, or that feedwatch refuses to send, is
+(exit 78). So is an environment variable whose value cannot be read, such as
+`FEEDWATCH_RETRY_ATTEMPTS=abc` or `FEEDWATCH_FORMAT=yaml`, and the message names the
+variable; the same value given with the flag is a usage error (exit 64). A header
+entry that is malformed, or that feedwatch refuses to send, is
 a usage error (exit 64; see [Request headers](#request-headers)).
 
 An argument that a command does not use is also a usage error, raised before the

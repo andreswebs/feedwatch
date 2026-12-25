@@ -3,13 +3,18 @@ package command
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	cliv3 "github.com/urfave/cli/v3"
 
 	"github.com/andreswebs/feedwatch"
+	"github.com/andreswebs/feedwatch/core"
 )
 
 // resolvedConfig returns the configuration an invocation with the given global
@@ -75,18 +80,60 @@ func TestPolitenessSettingsPrecedence(t *testing.T) {
 	}
 }
 
-// TestUnparseablePolitenessValue pins the framework's half of the split: a value
-// that is not a duration or an integer never reaches Config.Validate. A flag is
-// a usage error. An environment value fails outside the framework's usage hook,
-// so the boundary cannot classify it and reports an internal error, as it always
-// has for FEEDWATCH_CONCURRENCY.
-func TestUnparseablePolitenessValue(t *testing.T) {
-	if res := runCLI(t, "1.2.3", "feedwatch", "--per-host-delay", "abc", "list"); res.code != 64 {
-		t.Errorf("flag: exit code = %d, want 64\nstderr: %s", res.code, res.err)
+// TestUnusableValue covers the split between the two spellings of a setting: the
+// same bad value is a usage error in a flag and a configuration error, naming the
+// variable, in the environment.
+func TestUnusableValue(t *testing.T) {
+	for _, tc := range []struct{ flag, env, value string }{
+		{"--concurrency", "FEEDWATCH_CONCURRENCY", "abc"},
+		{"--per-host-delay", "FEEDWATCH_PER_HOST_DELAY", "5"},
+		{"--retry-attempts", "FEEDWATCH_RETRY_ATTEMPTS", "1.5"},
+		{"--failure-threshold", "FEEDWATCH_FAILURE_THRESHOLD", "abc"},
+		{"--max-backoff", "FEEDWATCH_MAX_BACKOFF", "abc"},
+		{"--format", "FEEDWATCH_FORMAT", "yaml"},
+	} {
+		t.Run(tc.env, func(t *testing.T) {
+			if res := runCLI(t, "1.2.3", "feedwatch", tc.flag, tc.value, "list"); res.code != 64 {
+				t.Errorf("flag: exit code = %d, want 64\nstderr: %s", res.code, res.err)
+			}
+
+			db := filepath.Join(t.TempDir(), "fw.db")
+			t.Setenv(tc.env, tc.value)
+			res := runCLI(t, "1.2.3", "feedwatch", "--db", db, "list")
+			if res.code != 78 || res.out != "" {
+				t.Errorf("environment: exit code = %d with stdout %q, want 78 and none", res.code, res.out)
+			}
+			var env errEnvelope
+			if err := json.Unmarshal([]byte(res.err), &env); err != nil {
+				t.Fatalf("stderr is not one JSON error object: %v\ngot: %q", err, res.err)
+			}
+			if env.Error.Code != core.ErrConfig.Code() {
+				t.Errorf("code = %q, want %q", env.Error.Code, core.ErrConfig.Code())
+			}
+			for _, want := range []string{tc.env, tc.value} {
+				if !strings.Contains(env.Error.Message, want) {
+					t.Errorf("message %q does not contain %q", env.Error.Message, want)
+				}
+			}
+			if _, err := os.Stat(db); !os.IsNotExist(err) {
+				t.Errorf("the store was opened (stat: %v)", err)
+			}
+		})
 	}
+}
+
+// TestFlagHidesUnusableVariable pins that a variable overridden by its flag is
+// never read, and that its bad value is not blamed for an unrelated failure.
+func TestFlagHidesUnusableVariable(t *testing.T) {
 	t.Setenv("FEEDWATCH_RETRY_ATTEMPTS", "abc")
-	if res := runCLI(t, "1.2.3", "feedwatch", "list"); res.code != 70 {
-		t.Errorf("environment: exit code = %d, want 70\nstderr: %s", res.code, res.err)
+	if got := resolvedConfig(t, "--retry-attempts", "2").RetryAttempts; got != 2 {
+		t.Errorf("retry attempts = %d, want 2", got)
+	}
+	res := runWithStub(t, func(context.Context, *cliv3.Command) error {
+		return errors.New("boom")
+	}, "--retry-attempts", "2", "stub")
+	if res.code != 70 {
+		t.Errorf("unrelated failure: exit code = %d, want 70\nstderr: %s", res.code, res.err)
 	}
 }
 

@@ -44,7 +44,24 @@ func runCustom(ctx context.Context, args []string, deps Deps, customize func(*cl
 	if cbErr != nil {
 		return r, cbErr
 	}
-	return r, runErr
+	return r, classifyEnvError(runErr)
+}
+
+// classifyEnvError turns the framework's failure to read a global flag from the
+// environment into a configuration error (78, EX_CONFIG, per ADR 0001). The
+// framework returns it untyped and without calling OnUsageError, so it is
+// recognized by reading the variables again and comparing, which does not depend
+// on the wording. The text already names the variable and what is wrong with it.
+func classifyEnvError(err error) error {
+	if err == nil {
+		return nil
+	}
+	for _, f := range globalFlags(feedwatch.Defaults()) {
+		if envErr := f.PostParse(); envErr != nil && envErr.Error() == err.Error() {
+			return fmt.Errorf("%w: %w", core.ErrConfig, err)
+		}
+	}
+	return err
 }
 
 // newRoot builds the urfave/cli v3 root command: the global flags every

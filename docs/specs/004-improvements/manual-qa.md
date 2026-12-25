@@ -312,6 +312,20 @@ fixture server, and the variables and helper above.
 - **Expected:** ten lines, including the four settings with the defaults `1s`,
   `3`, `10`, and `24h0m0s`, and the two header flags.
 
+#### TC-SETTINGS-005: An unreadable variable is named (P1)
+
+- **Steps:**
+
+  ```sh
+  FEEDWATCH_RETRY_ATTEMPTS=abc feedwatch list; echo "exit=$?"
+  FEEDWATCH_FORMAT=yaml feedwatch list; echo "exit=$?"
+  feedwatch --retry-attempts abc list; echo "exit=$?"
+  FEEDWATCH_RETRY_ATTEMPTS=abc feedwatch --retry-attempts 1 list; echo "exit=$?"
+  ```
+
+- **Expected:** the first two exit 78 with a `config_error` naming the variable.
+  The flag exits 64. The last exits 0, because the flag replaces the variable.
+
 ### Module: Sites (SITE)
 
 #### TC-SITE-001: Spellings of one host share a site (P1)
@@ -742,6 +756,7 @@ fixture server, and the variables and helper above.
 | 3.4, 3.5, 3.7, 3.9 to 3.11 schedule           | TC-RATELIMIT-001, TC-RATELIMIT-002, TC-RATELIMIT-007                       |
 | 3.6 ceiling                                   | TC-RATELIMIT-009                                                           |
 | 4.1 to 4.11 settings                          | TC-SETTINGS-001 to TC-SETTINGS-004, TC-RATELIMIT-009, TC-SITE-001          |
+| 4.13 unreadable variables                     | TC-SETTINGS-005                                                            |
 | 5.1 to 5.6 sites                              | TC-SITE-001, TC-SITE-002, TC-RATELIMIT-001                                 |
 | 6.1 to 6.3 user agent                         | TC-UA-001                                                                  |
 | 7.1 to 7.7 hints                              | TC-HINT-001, TC-HEADERS-001                                                |

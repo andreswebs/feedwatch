@@ -3590,3 +3590,10 @@ one.
 - The framework gives every command a nested `help`, so `list help x` is a lookup
   of a topic, not an argument of `list`. A command without a `CommandNotFound`
   callback turned that into an internal error (70).
+
+## fee-h5f4: unusable environment values
+
+- The CLI library reports an environment value it cannot use as an untyped error,
+  outside `OnUsageError`. `classifyEnvError` reads the variables again through fresh
+  flags and compares the errors, so it does not match the library's wording, and a
+  bad variable that a flag overrides is not blamed for another failure.

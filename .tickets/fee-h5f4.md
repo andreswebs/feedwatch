@@ -1,6 +1,6 @@
 ---
 id: fee-h5f4
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-25T12:05:40Z
@@ -90,3 +90,17 @@ only way, isolate it in one function and pin the wording with a test, as
 - `make build` is green, and any regenerated golden was reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T12:12:24Z**
+
+Done. `classifyEnvError` in `internal/command/root.go` recognizes the framework's
+error by reading the variables again and comparing, not by its text. The six
+variables exit 78 before the store is opened; the flag spelling still exits 64.
+
+A flag that overrides a bad variable wins: the framework never reads the
+variable. With `FEEDWATCH_FORMAT` unusable, the error is rendered as JSON.
+`--version` with an unusable variable also exits 78 now (it was 70), because the
+framework reads the environment before the version is printed; `--help` still
+works.
