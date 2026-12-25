@@ -271,6 +271,30 @@ func TestAcceptanceExhaustedBudget(t *testing.T) {
 	}
 }
 
+// TestNoCooldownWarningWithoutDeferrals covers both causes of a cooldown on the
+// last feed of a site: a refusal, and a success that spends the request budget.
+func TestNoCooldownWarningWithoutDeferrals(t *testing.T) {
+	refused := newSite(t, "127.0.0.1", func(w http.ResponseWriter, _ *http.Request, _ int) { refuse(w, 60) })
+	spent := newSite(t, "localhost", func(w http.ResponseWriter, r *http.Request, _ int) {
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.Header().Set("X-RateLimit-Reset", "60")
+		serveFeed(w, r)
+	})
+	s := newSession(t)
+	s.subscribe(refused.url("/a"), spent.url("/a"))
+
+	res, raw := s.poll(3)
+	if res.Failed != 1 || res.Succeeded != 1 || res.Deferred != 0 || res.Failures[0].RetryAfter != 60 {
+		t.Errorf("poll = %s, want one refusal with retry_after 60, one success, no deferral", raw.out)
+	}
+	check := s.run(3, "check")
+	for _, stderr := range []string{raw.err, check.err} {
+		if strings.Contains(stderr, "site_cooldown") {
+			t.Errorf("stderr = %q, want no site_cooldown", stderr)
+		}
+	}
+}
+
 func TestAcceptanceHostCredential(t *testing.T) {
 	const secret = "t0ken"
 	b := newSite(t, "localhost", nil)

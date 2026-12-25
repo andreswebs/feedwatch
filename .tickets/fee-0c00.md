@@ -1,6 +1,6 @@
 ---
 id: fee-0c00
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-25T12:05:40Z
@@ -80,3 +80,14 @@ remaining. The cooldown itself, the deferrals, and the lifecycle do not change.
 - `make build` is green, and any regenerated golden was reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T12:13:58Z**
+
+Done. `RunLanes` warns only for a lane that has deferrals, whichever response
+started the cooldown. The lane's `cooled` field had no other use and is gone.
+
+TC-RATELIMIT-006 now reads the wait from `poll`; its subscriptions moved into the
+steps. TC-RATELIMIT-001, 004, and 006 to 010 and TC-HINT-001 were run against the
+built binary and match their expectations.

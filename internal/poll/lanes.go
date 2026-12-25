@@ -16,7 +16,7 @@ import (
 type Lanes struct {
 	Concurrency  int           // sites visited at once; values below 1 mean 1
 	PerHostDelay time.Duration // wait between two visits to one site; 0 means none
-	Warn         WarnFunc      // receives one site_cooldown advisory per cooled site; may be nil
+	Warn         WarnFunc      // receives one site_cooldown advisory per site with deferrals; may be nil
 }
 
 // Verdict is what a visit tells its lane.
@@ -40,7 +40,6 @@ type laneFeed struct {
 type lane struct {
 	site     string
 	feeds    []laneFeed
-	cooled   bool
 	wait     time.Duration
 	deferred []Deferral
 }
@@ -52,7 +51,8 @@ type lane struct {
 //
 // A cooldown lives only in this call, so a later call visits the site again.
 // Feeds not reached because ctx was cancelled are neither visited nor deferred.
-// Warn is called from the calling goroutine, after every lane has ended.
+// Warn is called from the calling goroutine, after every lane has ended. A
+// cooldown that defers nothing raises no warning: the visit itself reports it.
 func RunLanes(ctx context.Context, cfg Lanes, feeds []core.Feed, visit func(ctx context.Context, i int, f core.Feed) Verdict) []Deferral {
 	lanes := groupLanes(feeds)
 
@@ -68,7 +68,7 @@ func RunLanes(ctx context.Context, cfg Lanes, feeds []core.Feed, visit func(ctx 
 
 	var deferrals []Deferral
 	for _, l := range lanes {
-		if l.cooled {
+		if len(l.deferred) > 0 {
 			warnCooldown(cfg.Warn, l)
 			deferrals = append(deferrals, l.deferred...)
 		}
@@ -106,7 +106,7 @@ func (l *lane) run(ctx context.Context, delay time.Duration, visit func(context.
 		if !v.Cooldown {
 			continue
 		}
-		l.cooled, l.wait = true, v.Wait
+		l.wait = v.Wait
 		for _, rest := range l.feeds[i+1:] {
 			l.deferred = append(l.deferred, Deferral{Index: rest.index, Feed: rest.feed, Wait: v.Wait})
 		}

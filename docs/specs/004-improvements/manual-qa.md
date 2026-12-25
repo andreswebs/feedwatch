@@ -198,14 +198,13 @@ fixture server, and the variables and helper above.
 
   ```sh
   for header in Retry-After RateLimit-Reset X-RateLimit-Reset; do
-    feedwatch check "${FIX}/throttled/a.xml?header=${header}" 2>&1 >/dev/null | jq -c .details
+    subscribe "${FIX}/throttled/a.xml?header=${header}" >/dev/null
+    feedwatch poll "${FIX}/throttled/a.xml?header=${header}" | jq '.failures[0].retry_after'
   done
   ```
 
-- **Preconditions:** also run
-  `subscribe "${FIX}/throttled/a.xml?header=Retry-After" "${FIX}/throttled/a.xml?header=RateLimit-Reset" "${FIX}/throttled/a.xml?header=X-RateLimit-Reset"`
-  first, since `check` takes subscribed feeds.
-- **Expected:** `wait_seconds` is 60 for all three.
+- **Expected:** 60 three times, and no `site_cooldown` warning, since no feed was
+  deferred.
 
 #### TC-RATELIMIT-007: A missing or malformed wait is treated as unknown (P1)
 
@@ -217,7 +216,7 @@ fixture server, and the variables and helper above.
   ```
 
 - **Expected:** both feeds fail with 429 and are due one poll interval ahead
-  (`retry_after` 3600). Neither `site_cooldown` warning has `wait_seconds`.
+  (`retry_after` 3600).
 
 #### TC-RATELIMIT-008: A wait that fits the timeout is waited out (P1)
 

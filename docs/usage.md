@@ -148,7 +148,7 @@ error (exit 64).
   | Code                 | Raised when                                                                                             |
   | -------------------- | ------------------------------------------------------------------------------------------------------- |
   | `feed_auto_disabled` | `poll` disabled a feed that kept failing (see `enable` and `disable`).                                  |
-  | `site_cooldown`      | `poll` or `check` stopped requesting a site that declared a rate limit (see [Rate limits](#rate-limits)). |
+  | `site_cooldown`      | `poll` or `check` left feeds of a site unrequested because it declared a rate limit (see [Rate limits](#rate-limits)). |
   | `feed_rate_limited`  | a feed was refused by rate limiting many times in a row (see [Rate limits](#rate-limits)).              |
   | `feed_is_local`      | `add` named a feed that is local, and left it unchanged (see `ingest`).                                 |
 
@@ -362,7 +362,7 @@ in HTTP 429, or when a successful response reports that no requests remain
 resets. The site's remaining feeds are not requested. They are **deferred**:
 counted in `deferred`, listed in `deferrals`, and left out of `polled`, `failed`,
 `skipped`, and the exit code. Other sites carry on. A `site_cooldown` warning on
-stderr names the site:
+stderr names the site, when at least one of its feeds was deferred:
 
 ```json
 {"schema_version":1,"level":"warning","code":"site_cooldown","message":"127.0.0.1 is rate limiting requests, feeds left unrequested: 1","hint":"poll again after the wait, less often, or with fewer feeds of this site at a time","details":{"deferred":1,"site":"127.0.0.1","wait_seconds":60}}

@@ -103,11 +103,14 @@ type warning struct {
 	details any
 }
 
+// TestOneCooldownWarningPerSite also covers the site with nothing left to visit:
+// its cooldown changed nothing, so it is not worth an advisory.
 func TestOneCooldownWarningPerSite(t *testing.T) {
 	feeds := lanePlan{Sites: []int{0, 1, 0, 2, 0, 1}}.feeds()
 	verdicts := map[int]Verdict{
 		0: {Cooldown: true, Wait: 1500 * time.Millisecond},
-		5: {Cooldown: true},
+		1: {Cooldown: true},
+		3: {Cooldown: true, Wait: time.Minute},
 	}
 	var got []warning
 	RunLanes(context.Background(), Lanes{
@@ -117,7 +120,7 @@ func TestOneCooldownWarningPerSite(t *testing.T) {
 
 	want := []warning{
 		{"site_cooldown", map[string]any{"site": "site0.example", "deferred": 2, "wait_seconds": int64(2)}},
-		{"site_cooldown", map[string]any{"site": "site1.example", "deferred": 0}},
+		{"site_cooldown", map[string]any{"site": "site1.example", "deferred": 1}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("warnings = %+v, want %+v", got, want)
