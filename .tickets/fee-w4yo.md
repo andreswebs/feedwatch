@@ -1,6 +1,6 @@
 ---
 id: fee-w4yo
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-24T21:43:15Z
@@ -200,3 +200,11 @@ show the version are `fee-ep6c`.
 - `make build` is green.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:07:57Z**
+
+Migration 0004, `core.FeedSource`, `Feed.Source`, `Feed.RateLimitCount`, `ListFilter.Source`, and the two new `store.Store` methods, in the SQLite store and the in-memory double. Shared rules are proven by one contract function run against both, `testsupport.CheckRateLimitAndSourceContract`.
+
+Drift from the evidence: a third implementer exists, the compile-only `fakeStore` in `store/store_test.go`. It holds no behavior, so work continued and it gained two stubs. Version fallout was 3 files: `migrate_status.stdout`, `err/schema_too_new.stderr`, and `migrate_internal_test.go`. An unknown URL is a silent no-op in both new methods, as in `RecordFailure`.

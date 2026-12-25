@@ -950,3 +950,7 @@ func TestInMemoryStorePruneItemsUnknownTagPrunesNothing(t *testing.T) {
 		t.Errorf("pruned = %d, want 0", pruned)
 	}
 }
+
+func TestInMemoryStoreRateLimitAndSourceContract(t *testing.T) {
+	testsupport.CheckRateLimitAndSourceContract(t, func(t *testing.T) store.Store { return newStore(t) })
+}

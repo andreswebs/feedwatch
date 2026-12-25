@@ -40,6 +40,10 @@ func (*fakeStore) RecordSuccess(context.Context, string, time.Time, time.Time, s
 func (*fakeStore) RecordFailure(context.Context, string, core.Category, string, time.Time, time.Time) error {
 	return nil
 }
+func (*fakeStore) RecordRateLimited(context.Context, string, string, time.Time, time.Time) (int, error) {
+	return 0, nil
+}
+func (*fakeStore) Defer(context.Context, string, time.Time) error { return nil }
 func (*fakeStore) UpsertItems(context.Context, string, []core.Item) ([]core.Item, error) {
 	return nil, nil
 }

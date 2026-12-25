@@ -43,8 +43,8 @@ func TestMigrateReachesCurrentVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SchemaVersion: %v", err)
 	}
-	if v != 3 {
-		t.Errorf("SchemaVersion = %d, want 3", v)
+	if v != 4 {
+		t.Errorf("SchemaVersion = %d, want 4", v)
 	}
 
 	pending, err := s.Pending(ctx)
@@ -127,8 +127,8 @@ func TestMigrateIsIdempotentAtCurrentVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SchemaVersion: %v", err)
 	}
-	if v != 3 {
-		t.Errorf("SchemaVersion = %d, want 3", v)
+	if v != 4 {
+		t.Errorf("SchemaVersion = %d, want 4", v)
 	}
 }
 
@@ -174,6 +174,49 @@ func TestMigrateAddsSummaryTextToExistingItems(t *testing.T) {
 	}
 	if summary != "It&#8217;s" || summaryText != "" {
 		t.Errorf("summary = %q, summary_text = %q; want raw summary kept and empty summary_text", summary, summaryText)
+	}
+}
+
+// TestMigrateMarksExistingFeedsAsFetched migrates to version 3, seeds a feed the
+// way an older binary would have, then completes the migration: the feed is a
+// fetched feed that has never been rate limited, and keeps its other values.
+func TestMigrateMarksExistingFeedsAsFetched(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+
+	ms, err := loadMigrations()
+	if err != nil {
+		t.Fatalf("loadMigrations: %v", err)
+	}
+	if _, err := s.applyMigrations(ctx, ms[:3]); err != nil {
+		t.Fatalf("applyMigrations to v3: %v", err)
+	}
+
+	const url = "https://blog.example/feed.xml"
+	stamp := formatTime(s.now())
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO feeds (url, alias, status, failure_count, tags, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		url, "blog", "active", 2, `["ai"]`, stamp, stamp); err != nil {
+		t.Fatalf("seed v3 feed: %v", err)
+	}
+
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate to current: %v", err)
+	}
+	if v, err := s.SchemaVersion(ctx); err != nil || v != 4 {
+		t.Errorf("SchemaVersion = %d, %v; want 4", v, err)
+	}
+
+	f, err := s.GetFeed(ctx, "blog")
+	if err != nil {
+		t.Fatalf("GetFeed: %v", err)
+	}
+	if f.Source != core.SourceHTTP || f.RateLimitCount != 0 {
+		t.Errorf("source = %q, rate limits = %d; want http, 0", f.Source, f.RateLimitCount)
+	}
+	if f.URL != url || f.FailureCount != 2 || len(f.Tags) != 1 {
+		t.Errorf("pre-existing columns changed: %+v", f)
 	}
 }
 

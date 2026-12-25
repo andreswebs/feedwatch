@@ -13,13 +13,16 @@ import (
 
 const feedColumns = `url, alias, interval_seconds, status, etag, last_modified,
 	failure_count, last_error, last_error_at, last_fetch_at, next_due_at,
-	tags, created_at, updated_at`
+	tags, created_at, updated_at, source, rate_limit_count`
 
 // AddFeed upserts a subscription keyed by URL and returns the stored feed. An
 // alias already bound to a different URL is a usage error.
 func (s *Store) AddFeed(ctx context.Context, f core.Feed) (core.Feed, error) {
 	if f.Status == "" {
 		f.Status = core.FeedActive
+	}
+	if f.Source == "" {
+		f.Source = core.SourceHTTP
 	}
 	if f.Alias != "" {
 		var owner string
@@ -47,17 +50,18 @@ func (s *Store) AddFeed(ctx context.Context, f core.Feed) (core.Feed, error) {
 	// tags is set on insert but deliberately absent from DO UPDATE SET: a re-add
 	// preserves the stored lanes, and an explicit replacement goes through
 	// SetTags. That one omission implements "omitted preserves, given replaces"
-	// without the store distinguishing an empty tag set from an absent one.
+	// without the store distinguishing an empty tag set from an absent one. source
+	// is absent for the same reason: a feed's kind is fixed at creation.
 	now := s.now()
 	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO feeds (url, alias, interval_seconds, status, tags, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO feeds (url, alias, interval_seconds, status, tags, created_at, updated_at, source)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(url) DO UPDATE SET
 			alias = excluded.alias,
 			interval_seconds = excluded.interval_seconds,
 			updated_at = excluded.updated_at`,
 		f.URL, aliasArg(f.Alias), int64(f.Interval/time.Second), string(f.Status),
-		tags, formatTime(now), formatTime(now)); err != nil {
+		tags, formatTime(now), formatTime(now), string(f.Source)); err != nil {
 		return core.Feed{}, fmt.Errorf("add feed %q: %w", f.URL, err)
 	}
 	return s.GetFeed(ctx, f.URL)
@@ -96,6 +100,10 @@ func (s *Store) ListFeeds(ctx context.Context, filter core.ListFilter) ([]core.F
 		clauses = append(clauses, `status = ?`)
 		args = append(args, string(filter.Status))
 	}
+	if filter.Source != "" {
+		clauses = append(clauses, `source = ?`)
+		args = append(args, string(filter.Source))
+	}
 	if pred, pargs := tagPredicate("feeds.tags", filter.Tags, filter.Match); pred != "" {
 		clauses = append(clauses, pred)
 		args = append(args, pargs...)
@@ -103,12 +111,12 @@ func (s *Store) ListFeeds(ctx context.Context, filter core.ListFilter) ([]core.F
 	return s.queryFeeds(ctx, feedQuery(clauses), args...)
 }
 
-// DueFeeds returns active feeds with no next-due time or one at or before now,
-// narrowed by the filter's tags. The filter's Status is ignored: a due feed is
-// active by definition.
+// DueFeeds returns active fetched feeds with no next-due time or one at or
+// before now, narrowed by the filter's tags. The filter's Status and Source are
+// ignored: a due feed is active and fetched by definition.
 func (s *Store) DueFeeds(ctx context.Context, now time.Time, filter core.ListFilter) ([]core.Feed, error) {
-	clauses := []string{`status = ?`, `(next_due_at IS NULL OR next_due_at <= ?)`}
-	args := []any{string(core.FeedActive), formatTime(now)}
+	clauses := []string{`status = ?`, `source = ?`, `(next_due_at IS NULL OR next_due_at <= ?)`}
+	args := []any{string(core.FeedActive), string(core.SourceHTTP), formatTime(now)}
 	if pred, pargs := tagPredicate("feeds.tags", filter.Tags, filter.Match); pred != "" {
 		clauses = append(clauses, pred)
 		args = append(args, pargs...)
@@ -244,7 +252,7 @@ type execer interface {
 // its (possibly renamed) URL to target.
 func (s *Store) recordSuccessExec(ctx context.Context, ex execer, url, target string, fetchedAt, nextDue time.Time) error {
 	if _, err := ex.ExecContext(ctx,
-		`UPDATE feeds SET failure_count = 0, last_error = '', last_error_at = NULL,
+		`UPDATE feeds SET failure_count = 0, rate_limit_count = 0, last_error = '', last_error_at = NULL,
 			last_fetch_at = ?, next_due_at = ?, url = ?, updated_at = ? WHERE url = ?`,
 		formatTime(fetchedAt), formatTime(nextDue), target, formatTime(s.now()), url); err != nil {
 		return fmt.Errorf("record success %q: %w", url, err)
@@ -259,6 +267,31 @@ func (s *Store) RecordFailure(ctx context.Context, url string, _ core.Category, 
 			last_error_at = ?, next_due_at = ?, updated_at = ? WHERE url = ?`,
 		msg, formatTime(at), formatTime(nextDue), formatTime(s.now()), url); err != nil {
 		return fmt.Errorf("record failure %q: %w", url, err)
+	}
+	return nil
+}
+
+// RecordRateLimited records a rate-limit response without touching the failure
+// count or the status, and returns the new consecutive rate-limit count. An
+// unknown feed is a no-op reporting zero.
+func (s *Store) RecordRateLimited(ctx context.Context, url, msg string, at, nextDue time.Time) (int, error) {
+	var count int
+	err := s.db.QueryRowContext(ctx,
+		`UPDATE feeds SET rate_limit_count = rate_limit_count + 1, last_error = ?,
+			last_error_at = ?, next_due_at = ?, updated_at = ? WHERE url = ?
+		 RETURNING rate_limit_count`,
+		msg, formatTime(at), formatTime(nextDue), formatTime(s.now()), url).Scan(&count)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("record rate limit %q: %w", url, err)
+	}
+	return count, nil
+}
+
+// Defer reschedules a feed that was not requested, changing nothing else.
+func (s *Store) Defer(ctx context.Context, url string, nextDue time.Time) error {
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE feeds SET next_due_at = ? WHERE url = ?`, formatTime(nextDue), url); err != nil {
+		return fmt.Errorf("defer %q: %w", url, err)
 	}
 	return nil
 }
@@ -306,17 +339,18 @@ func scanFeed(row rowScanner) (core.Feed, error) {
 		lastErrorAt, lastFetchAt, nextDueAt  sql.NullString
 		tags, createdAt, updatedAt           string
 		intervalSeconds                      int64
-		status                               string
+		status, source                       string
 	)
 	if err := row.Scan(&f.URL, &alias, &intervalSeconds, &status, &etag,
 		&lastModified, &f.FailureCount, &lastError, &lastErrorAt, &lastFetchAt,
-		&nextDueAt, &tags, &createdAt, &updatedAt); err != nil {
+		&nextDueAt, &tags, &createdAt, &updatedAt, &source, &f.RateLimitCount); err != nil {
 		return core.Feed{}, err
 	}
 
 	f.Alias = alias.String
 	f.Interval = time.Duration(intervalSeconds) * time.Second
 	f.Status = core.FeedStatus(status)
+	f.Source = core.FeedSource(source)
 	f.ETag = etag.String
 	f.LastModified = lastModified.String
 	f.LastError = lastError.String

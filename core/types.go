@@ -12,22 +12,36 @@ const (
 	FeedDisabled FeedStatus = "disabled"
 )
 
+// FeedSource is where a feed's documents come from. It is fixed when the feed is
+// created.
+type FeedSource string
+
+const (
+	// SourceHTTP marks a feed that poll and check request over HTTP.
+	SourceHTTP FeedSource = "http"
+	// SourceLocal marks a feed whose documents the caller supplies. Its URL is an
+	// opaque identifier that is never requested.
+	SourceLocal FeedSource = "local"
+)
+
 // Feed is a subscription. The URL is the canonical identity and dedup key.
 type Feed struct {
-	URL          string        // canonical identity
-	Alias        string        // optional, unique when set
-	Tags         []string      // user-assigned lane labels, canonical order
-	Interval     time.Duration // 0 means use the configured default
-	Status       FeedStatus
-	ETag         string // conditional-GET validator
-	LastModified string // conditional-GET validator
-	FailureCount int
-	LastError    string
-	LastErrorAt  *time.Time
-	LastFetchAt  *time.Time
-	NextDueAt    *time.Time
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	URL            string        // canonical identity
+	Alias          string        // optional, unique when set
+	Tags           []string      // user-assigned lane labels, canonical order
+	Interval       time.Duration // 0 means use the configured default
+	Status         FeedStatus
+	ETag           string // conditional-GET validator
+	LastModified   string // conditional-GET validator
+	FailureCount   int
+	LastError      string
+	LastErrorAt    *time.Time
+	LastFetchAt    *time.Time
+	NextDueAt      *time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	Source         FeedSource // SourceHTTP unless created as a local feed
+	RateLimitCount int        // consecutive rate-limit responses, ended by a success
 }
 
 // FeedRename records a feed URL changed by a permanent-redirect rewrite during

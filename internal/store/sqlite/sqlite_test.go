@@ -11,6 +11,7 @@ import (
 
 	"github.com/andreswebs/feedwatch/core"
 	"github.com/andreswebs/feedwatch/internal/store/sqlite"
+	"github.com/andreswebs/feedwatch/internal/testsupport"
 	"github.com/andreswebs/feedwatch/store"
 )
 
@@ -1373,4 +1374,8 @@ func TestPruneItemsUnknownTagPrunesNothing(t *testing.T) {
 	if pruned != 0 {
 		t.Errorf("pruned = %d, want 0", pruned)
 	}
+}
+
+func TestRateLimitAndSourceContract(t *testing.T) {
+	testsupport.CheckRateLimitAndSourceContract(t, func(t *testing.T) store.Store { return newStore(t) })
 }

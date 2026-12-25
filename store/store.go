@@ -13,7 +13,9 @@ import (
 // never share rows. Feed references (ref) resolve either an exact URL or a
 // unique alias.
 type Store interface {
-	// AddFeed upserts a subscription, returning the stored feed.
+	// AddFeed upserts a subscription, returning the stored feed. Source is
+	// written on insert, with "" meaning core.SourceHTTP, and never changed for an
+	// existing feed.
 	AddFeed(ctx context.Context, f core.Feed) (core.Feed, error)
 	// RemoveFeed unsubscribes the feed identified by ref.
 	RemoveFeed(ctx context.Context, ref string) error
@@ -21,9 +23,9 @@ type Store interface {
 	GetFeed(ctx context.Context, ref string) (core.Feed, error)
 	// ListFeeds returns the subscriptions matching the filter.
 	ListFeeds(ctx context.Context, f core.ListFilter) ([]core.Feed, error)
-	// DueFeeds returns active feeds whose next-due time is at or before now,
-	// narrowed by the filter's tags. The filter's Status is ignored: a due feed
-	// is active by definition.
+	// DueFeeds returns active core.SourceHTTP feeds whose next-due time is at or
+	// before now, narrowed by the filter's tags. The filter's Status and Source
+	// are ignored: a due feed is active and fetched by definition.
 	DueFeeds(ctx context.Context, now time.Time, f core.ListFilter) ([]core.Feed, error)
 	// SetStatus enables or disables a feed.
 	SetStatus(ctx context.Context, url string, s core.FeedStatus) error
@@ -36,7 +38,8 @@ type Store interface {
 	TagCounts(ctx context.Context) ([]core.TagCount, error)
 	// SetValidators writes conditional-GET validators, skipping empty values.
 	SetValidators(ctx context.Context, url, etag, lastModified string) error
-	// RecordSuccess clears failure state and schedules the next poll. When
+	// RecordSuccess clears failure state, resets the consecutive rate-limit count
+	// to zero, and schedules the next poll. When
 	// finalURL is non-empty and differs from url, the feed is renamed to
 	// finalURL (a permanent-redirect rewrite), cascading to its items, unless
 	// finalURL is already subscribed, in which case the rewrite is skipped. It
@@ -45,8 +48,15 @@ type Store interface {
 	// target was already subscribed), so the caller reports what happened rather
 	// than what was intended.
 	RecordSuccess(ctx context.Context, url string, fetchedAt, nextDue time.Time, finalURL string) (renamedTo string, err error)
-	// RecordFailure increments failure state and schedules a backed-off retry.
+	// RecordFailure increments failure state and schedules a backed-off retry. It
+	// leaves the rate-limit count alone.
 	RecordFailure(ctx context.Context, url string, cat core.Category, msg string, at, nextDue time.Time) error
+	// RecordRateLimited sets the last error, its time, and the next-due time, and
+	// increments the consecutive rate-limit count, returning the new count. It
+	// does not change the failure count or the status.
+	RecordRateLimited(ctx context.Context, url, msg string, at, nextDue time.Time) (count int, err error)
+	// Defer sets the next-due time and nothing else.
+	Defer(ctx context.Context, url string, nextDue time.Time) error
 	// UpsertItems inserts items, returning only those not seen before.
 	UpsertItems(ctx context.Context, feedURL string, items []core.Item) (newItems []core.Item, err error)
 	// QueryItems returns stored items matching the query, along with the count of

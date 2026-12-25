@@ -10,6 +10,7 @@ type ListFilter struct {
 	Status FeedStatus // "" matches any status
 	Tags   []string   // empty matches every feed
 	Match  TagMatch   // "" is MatchAll
+	Source FeedSource // "" matches any source
 }
 
 // ItemOrder controls the sort of an item query.

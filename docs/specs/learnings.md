@@ -3383,3 +3383,13 @@ one.
   `net/http` applies when sending. Non-ASCII bytes pass, although the grammar in
   the design says `VCHAR`: the transport accepts them and rejecting them would
   refuse a working header.
+
+## fee-w4yo: store rate-limit count, feed source, and Defer
+
+- The rules shared by the SQLite store and the in-memory double are asserted by
+  one contract function, `testsupport.CheckRateLimitAndSourceContract`, called
+  from both test packages. Add a rule there rather than to one side only.
+- `Defer` leaves `updated_at` alone, unlike every other feed write: the feed was
+  not contacted, and the contract is "the next-due time and nothing else".
+- `DueFeeds` ignores `ListFilter.Source` the way it ignores `Status`, so asking
+  for due local feeds yields fetched ones rather than an empty list.

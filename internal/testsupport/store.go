@@ -65,8 +65,8 @@ func (s *InMemoryStore) resolveLocked(ref string) (string, bool) {
 }
 
 // AddFeed upserts a subscription keyed by URL. An alias bound to a different URL
-// is a usage error. Tags are canonicalized on insert but deliberately not
-// copied onto an existing feed: that mirrors the SQLite upsert, which omits tags
+// is a usage error. Tags are canonicalized on insert but, like Source,
+// deliberately not copied onto an existing feed: that mirrors the SQLite upsert, which omits tags
 // from its DO UPDATE SET so a routine re-add never drops a feed out of its
 // lanes. Replacing a tag set is SetTags' job.
 func (s *InMemoryStore) AddFeed(_ context.Context, f core.Feed) (core.Feed, error) {
@@ -75,6 +75,9 @@ func (s *InMemoryStore) AddFeed(_ context.Context, f core.Feed) (core.Feed, erro
 
 	if f.Status == "" {
 		f.Status = core.FeedActive
+	}
+	if f.Source == "" {
+		f.Source = core.SourceHTTP
 	}
 	if f.Alias != "" {
 		for url, existing := range s.feeds {
@@ -169,6 +172,9 @@ func (s *InMemoryStore) ListFeeds(_ context.Context, filter core.ListFilter) ([]
 		if filter.Status != "" && f.Status != filter.Status {
 			continue
 		}
+		if filter.Source != "" && f.Source != filter.Source {
+			continue
+		}
 		if !matchesTags(f.Tags, want, filter.Match) {
 			continue
 		}
@@ -178,9 +184,9 @@ func (s *InMemoryStore) ListFeeds(_ context.Context, filter core.ListFilter) ([]
 	return out, nil
 }
 
-// DueFeeds returns active feeds with no next-due time or one at or before now,
-// narrowed by the filter's tags and ordered by URL. The filter's Status is
-// ignored: a due feed is active by definition.
+// DueFeeds returns active fetched feeds with no next-due time or one at or
+// before now, narrowed by the filter's tags and ordered by URL. The filter's
+// Status and Source are ignored: a due feed is active and fetched by definition.
 func (s *InMemoryStore) DueFeeds(_ context.Context, now time.Time, filter core.ListFilter) ([]core.Feed, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -188,7 +194,7 @@ func (s *InMemoryStore) DueFeeds(_ context.Context, now time.Time, filter core.L
 	want := core.CanonicalTags(filter.Tags)
 	var out []core.Feed
 	for _, f := range s.feeds {
-		if f.Status != core.FeedActive {
+		if f.Status != core.FeedActive || f.Source != core.SourceHTTP {
 			continue
 		}
 		if !matchesTags(f.Tags, want, filter.Match) {
@@ -282,6 +288,7 @@ func (s *InMemoryStore) RecordSuccess(_ context.Context, url string, fetchedAt, 
 		return "", nil
 	}
 	f.FailureCount = 0
+	f.RateLimitCount = 0
 	f.LastError = ""
 	f.LastErrorAt = nil
 	fa, nd := fetchedAt, nextDue
@@ -333,6 +340,36 @@ func (s *InMemoryStore) RecordFailure(_ context.Context, url string, _ core.Cate
 	f.NextDueAt = &nd
 	f.UpdatedAt = s.now()
 	s.feeds[url] = f
+	return nil
+}
+
+// RecordRateLimited records a rate-limit response without touching the failure
+// count or the status, and returns the new consecutive rate-limit count. An
+// unknown feed is a no-op reporting zero.
+func (s *InMemoryStore) RecordRateLimited(_ context.Context, url, msg string, at, nextDue time.Time) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, ok := s.feeds[url]
+	if !ok {
+		return 0, nil
+	}
+	f.RateLimitCount++
+	f.LastError = msg
+	f.LastErrorAt = &at
+	f.NextDueAt = &nextDue
+	f.UpdatedAt = s.now()
+	s.feeds[url] = f
+	return f.RateLimitCount, nil
+}
+
+// Defer reschedules a feed that was not requested, changing nothing else.
+func (s *InMemoryStore) Defer(_ context.Context, url string, nextDue time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if f, ok := s.feeds[url]; ok {
+		f.NextDueAt = &nextDue
+		s.feeds[url] = f
+	}
 	return nil
 }
 
