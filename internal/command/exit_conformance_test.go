@@ -21,6 +21,7 @@ func TestExitCodeTablesCoverExitCodeFor(t *testing.T) {
 	failureErrs := []error{
 		core.ErrUsage,
 		core.ErrSchemaTooNew,
+		core.ErrDataInvalid,
 		core.ErrStoreUnavailable,
 		core.ErrConfig,
 		&core.FeedError{Category: core.CatUsage},

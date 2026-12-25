@@ -11,7 +11,7 @@ import (
 // Content-Type rung.
 func TestDecodeBodyContentTypeCharset(t *testing.T) {
 	raw := []byte("caf\xe9") // 0xE9 is é in ISO-8859-1
-	out, mime := decodeBody(raw, "text/xml; charset=ISO-8859-1")
+	out, mime := DecodeBody(raw, "text/xml; charset=ISO-8859-1")
 
 	if got := string(out); got != "café" {
 		t.Errorf("body = %q, want %q", got, "café")
@@ -29,7 +29,7 @@ func TestDecodeBodyContentTypeCharset(t *testing.T) {
 func TestDecodeBodyBOMWinsOverContentType(t *testing.T) {
 	// "café" in UTF-16LE, prefixed with the LE BOM (0xFF 0xFE).
 	raw := []byte{0xff, 0xfe, 'c', 0, 'a', 0, 'f', 0, 0xe9, 0}
-	out, _ := decodeBody(raw, "text/xml; charset=utf-8")
+	out, _ := DecodeBody(raw, "text/xml; charset=utf-8")
 
 	if got := string(out); got != "café" {
 		t.Errorf("body = %q, want %q (BOM must win over Content-Type)", got, "café")
@@ -43,7 +43,7 @@ func TestDecodeBodyBOMWinsOverContentType(t *testing.T) {
 // Content-Type charset, the XML declaration encoding is honored.
 func TestDecodeBodyXMLDeclaration(t *testing.T) {
 	raw := []byte("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n<r>caf\xe9</r>")
-	out, _ := decodeBody(raw, "application/xml") // no charset parameter
+	out, _ := DecodeBody(raw, "application/xml") // no charset parameter
 
 	if got := string(out); !strings.Contains(got, "café") {
 		t.Errorf("body = %q, want it to contain %q", got, "café")
@@ -58,7 +58,7 @@ func TestDecodeBodyXMLDeclaration(t *testing.T) {
 // valid UTF-8.
 func TestDecodeBodyGarbageFallsBackToLossyUTF8(t *testing.T) {
 	raw := []byte("ok \x80\x81 bad")
-	out, mime := decodeBody(raw, "text/plain; charset=definitely-not-a-real-charset")
+	out, mime := DecodeBody(raw, "text/plain; charset=definitely-not-a-real-charset")
 
 	if !utf8.Valid(out) {
 		t.Errorf("fallback body is not valid UTF-8: % x", out)
@@ -75,7 +75,7 @@ func TestDecodeBodyGarbageFallsBackToLossyUTF8(t *testing.T) {
 // declared encoding passes through unchanged.
 func TestDecodeBodyPlainUTF8(t *testing.T) {
 	raw := []byte("<rss>café ok</rss>")
-	out, _ := decodeBody(raw, "application/rss+xml")
+	out, _ := DecodeBody(raw, "application/rss+xml")
 	if got := string(out); got != "<rss>café ok</rss>" {
 		t.Errorf("body = %q, want unchanged", got)
 	}

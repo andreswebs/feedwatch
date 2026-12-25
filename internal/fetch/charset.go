@@ -20,12 +20,12 @@ var replacement = []byte("�")
 // even when the document body is in another single-byte encoding).
 var xmlDeclEncodingRe = regexp.MustCompile(`(?i)^\s*<\?xml\b[^>]*\bencoding\s*=\s*["']([^"']+)["']`)
 
-// decodeBody converts a raw response body to UTF-8 by an explicit precedence:
+// DecodeBody converts a raw response body to UTF-8 by an explicit precedence:
 // a byte-order mark, then the XML declaration encoding, then the HTTP
 // Content-Type charset, then a lossy UTF-8 fallback. It returns the decoded
 // bytes and the bare media type (charset parameter stripped) from the
 // Content-Type header, so the parser always receives UTF-8.
-func decodeBody(raw []byte, contentType string) (utf8Body []byte, mediaTyp string) {
+func DecodeBody(raw []byte, contentType string) (utf8Body []byte, mediaTyp string) {
 	mt := mediaType(contentType)
 
 	if enc, bomLen := bomEncoding(raw); enc != nil {

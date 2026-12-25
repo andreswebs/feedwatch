@@ -137,6 +137,7 @@ func TestSentinelsMatchThroughWrap(t *testing.T) {
 		core.ErrConfig,
 		core.ErrStoreUnavailable,
 		core.ErrSchemaTooNew,
+		core.ErrDataInvalid,
 	}
 	for _, s := range sentinels {
 		wrapped := fmt.Errorf("context: %w", s)

@@ -3515,3 +3515,14 @@ one.
   left behind.
 - The local-feed check for named feeds runs after every name resolves, so an
   unknown name keeps its precedence and one error lists every local feed named.
+
+## fee-biyl: ingest use case
+
+- `ErrDataInvalid` wraps the parser's message as text, not as an error. The parser
+  returns a parse-category `FeedError`, whose class carries exit 70; left in the
+  chain it would win over the sentinel's exit 65.
+- The parser is lenient: a truncated XML document whose entries can be recovered
+  is accepted, by `ingest` as by `poll`. Only a document with no recognizable
+  feed is refused.
+- The base URL passed to the parser is `--base-url` or nothing, never the local
+  feed's identifier, which would otherwise surface as an item's `base_url`.

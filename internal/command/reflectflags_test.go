@@ -331,6 +331,7 @@ func requestSurfaceCases() []requestSurfaceCase {
 		{"enable", feedwatch.EnableRequest{}, 0, 1},
 		{"export", feedwatch.ExportRequest{}, 2, 0},
 		{"import", feedwatch.ImportRequest{}, 0, 0},
+		{"ingest", feedwatch.IngestRequest{}, 6, 1},
 		{"items", feedwatch.ItemsRequest{}, 11, 0},
 		{"list", feedwatch.ListRequest{}, 2, 0},
 		{"poll", feedwatch.PollRequest{}, 4, 1},

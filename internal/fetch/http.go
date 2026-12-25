@@ -296,7 +296,7 @@ func (f *Client) attempt(ctx context.Context, req core.FetchRequest) (core.Fetch
 		return core.FetchResult{}, classify(req.URL, err)
 	}
 
-	utf8Body, mt := decodeBody(body, resp.Header.Get("Content-Type"))
+	utf8Body, mt := DecodeBody(body, resp.Header.Get("Content-Type"))
 	return core.FetchResult{
 		Status:       resp.StatusCode,
 		FinalURL:     resp.Request.URL.String(),

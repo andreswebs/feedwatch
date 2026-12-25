@@ -1,6 +1,6 @@
 ---
 id: fee-biyl
-status: open
+status: closed
 deps: [fee-w4yo, fee-1y4n]
 links: []
 created: 2026-12-24T21:43:15Z
@@ -207,3 +207,19 @@ a URL at all.
 - `make build` is green.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:28:21Z**
+
+Done. `App.Ingest` in `ingest.go`; `isAbsoluteURI` beside `isAbsoluteHTTPURL` in
+`add.go`, for `fee-2zq2` to reuse; `core.ErrDataInvalid` (exit 65);
+`fetch.DecodeBody` exported (1 production and 5 test call sites, as expected).
+
+Usage errors are raised before the document is read. A leniently parsed document
+(for example the truncated `malformed.xml` fixture) is accepted, as `poll` does.
+
+For `fee-29lh`: a failing reader returns the read error wrapped with `%w` and no
+sentinel, so the command must classify it as an I/O error itself.
+
+Goldens changed: `schema/all.stdout` (new `errors` entry).

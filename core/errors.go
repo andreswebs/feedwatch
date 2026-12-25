@@ -121,6 +121,11 @@ var (
 	ErrSchemaTooNew = terr.New("schema_too_new", 65,
 		"upgrade feedwatch to a version that understands this store's schema",
 		"schema version newer than supported")
+	// ErrDataInvalid marks a caller-supplied feed document that does not parse:
+	// exit 65 (EX_DATAERR), because the input data is wrong rather than the command.
+	ErrDataInvalid = terr.New("invalid_feed_document", 65,
+		"supply a complete RSS, Atom, or JSON Feed document",
+		"invalid feed document")
 	// ErrStoreUnavailable marks an unreachable or unusable store: exit 69
 	// (EX_UNAVAILABLE), the sysexits.h class for a service that cannot be reached.
 	ErrStoreUnavailable = terr.New("store_unavailable", 69,

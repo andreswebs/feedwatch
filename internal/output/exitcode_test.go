@@ -23,6 +23,7 @@ func TestExitCodeFor(t *testing.T) {
 	}{
 		{"usage sentinel", core.ErrUsage, 64},
 		{"schema too new sentinel", core.ErrSchemaTooNew, 65},
+		{"invalid document sentinel", core.ErrDataInvalid, 65},
 		{"store unavailable sentinel", core.ErrStoreUnavailable, 69},
 		{"config sentinel", core.ErrConfig, 78},
 		{"internal sentinel", core.ErrInternal, 70},

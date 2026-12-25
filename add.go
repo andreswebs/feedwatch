@@ -126,6 +126,13 @@ func isAbsoluteHTTPURL(raw string) bool {
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
+// isAbsoluteURI reports whether raw is an absolute URI of any scheme, the test for
+// a local feed's identifier, which is stored and compared but never requested.
+func isAbsoluteURI(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme != ""
+}
+
 // validateParsesAsFeed fetches the URL and confirms the body parses as a feed.
 // Both an unfetchable URL and a body that is not a feed (such as an HTML page)
 // are reported as usage failures that point at discover, so add subscribes only
