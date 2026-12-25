@@ -213,9 +213,8 @@ func TestGoldenFirstPollReportsAllNewItems(t *testing.T) {
 	const numFeeds = 20
 	const itemsPerFeed = 2
 
-	// Each feed gets its own httptest server (its own host:port), not one server
-	// with many paths: poll applies a per-host politeness delay between same-host
-	// requests, so sharing one host would serialize all 20 fetches.
+	// Loopback feeds all belong to one site, so the per-host delay is turned off
+	// below: with it, the poll would wait a second between each two fetches.
 	var opml strings.Builder
 	opml.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
 	opml.WriteString(`<opml version="2.0"><head><title>subs</title></head><body>` + "\n")
@@ -236,7 +235,7 @@ func TestGoldenFirstPollReportsAllNewItems(t *testing.T) {
 	h.runExit(0, "import", opmlPath, "--no-validate")
 
 	var poll feedwatch.PollResult
-	h.runDecode(&poll, 0, "poll", "--force")
+	h.runDecode(&poll, 0, "poll", "--force", "--per-host-delay", "0s")
 
 	wantItems := numFeeds * itemsPerFeed
 	if poll.Polled != numFeeds || poll.Failed != 0 {

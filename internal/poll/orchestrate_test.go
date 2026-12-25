@@ -44,7 +44,7 @@ func TestOrchestrateTwoFeeds(t *testing.T) {
 
 	d := Deps{Store: store, Fetcher: fetcher, Parser: parser, Clock: clk, Concurrency: 8}
 
-	outcomes := orchestrate(context.Background(), d, []core.Feed{feedA, feedB})
+	outcomes, _ := orchestrate(context.Background(), d, []core.Feed{feedA, feedB})
 
 	if len(outcomes) != 2 {
 		t.Fatalf("got %d outcomes, want 2", len(outcomes))
@@ -80,7 +80,7 @@ func TestOrchestrateOneFailureDoesNotCancelSiblings(t *testing.T) {
 
 	d := Deps{Store: store, Fetcher: fetcher, Parser: parser, Clock: clk, Concurrency: 8}
 
-	outcomes := orchestrate(context.Background(), d, []core.Feed{feedBad, feedGood})
+	outcomes, _ := orchestrate(context.Background(), d, []core.Feed{feedBad, feedGood})
 
 	if len(outcomes) != 2 {
 		t.Fatalf("got %d outcomes, want 2 (failure must not drop siblings)", len(outcomes))
@@ -110,7 +110,7 @@ func TestOrchestrate304YieldsNoItems(t *testing.T) {
 
 	d := Deps{Store: store, Fetcher: fetcher, Parser: parser, Clock: clk, Concurrency: 8}
 
-	outcomes := orchestrate(context.Background(), d, []core.Feed{feed})
+	outcomes, _ := orchestrate(context.Background(), d, []core.Feed{feed})
 
 	if len(outcomes) != 1 {
 		t.Fatalf("got %d outcomes, want 1", len(outcomes))

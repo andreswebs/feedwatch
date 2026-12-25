@@ -21,7 +21,7 @@ const minimalRSS = `<?xml version="1.0"?><rss version="2.0"><channel><title>t</t
 
 func TestOrchestrateConcurrencyBounded(t *testing.T) {
 	const (
-		servers     = 6
+		sites       = 6
 		concurrency = 2
 	)
 	var inFlight, maxInFlight int64
@@ -45,23 +45,26 @@ func TestOrchestrateConcurrencyBounded(t *testing.T) {
 	clk := testsupport.FixedClock(fixedTime())
 	store := testsupport.NewInMemoryStore(clk)
 
-	feeds := make([]core.Feed, 0, servers)
-	for i := 0; i < servers; i++ {
-		srv := httptest.NewServer(handler)
-		t.Cleanup(srv.Close)
-		feeds = append(feeds, seedFeed(t, store, srv.URL+"/feed.xml", fixedTime().Add(-time.Hour)))
+	// Loopback servers differ only by port and so share one site; the feeds
+	// need distinct host names, all routed to the one server through a proxy.
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	feeds := make([]core.Feed, 0, sites)
+	for i := range sites {
+		u := fmt.Sprintf("http://site%d.example/feed.xml", i)
+		feeds = append(feeds, seedFeed(t, store, u, fixedTime().Add(-time.Hour)))
 	}
 
-	fetcher, err := fetch.New(fetch.WithTimeout(5 * time.Second))
+	fetcher, err := fetch.New(fetch.WithTimeout(5*time.Second), fetch.WithProxy(srv.URL))
 	if err != nil {
 		t.Fatalf("fetch.New: %v", err)
 	}
 	d := Deps{Store: store, Fetcher: fetcher, Parser: parse.New(), Clock: clk, Concurrency: concurrency}
 
-	outcomes := orchestrate(context.Background(), d, feeds)
+	outcomes, _ := orchestrate(context.Background(), d, feeds)
 
-	if len(outcomes) != servers {
-		t.Fatalf("got %d outcomes, want %d", len(outcomes), servers)
+	if len(outcomes) != sites {
+		t.Fatalf("got %d outcomes, want %d", len(outcomes), sites)
 	}
 	for _, oc := range outcomes {
 		if oc.err != nil {
@@ -81,7 +84,7 @@ func TestOrchestrateCancellationStopsScheduling(t *testing.T) {
 	started := make(chan struct{}, 1)
 	var firstOnce sync.Once
 
-	// All paths share one host, so per-host grouping serializes them onto a
+	// All paths share one site, so its lane serializes them onto a
 	// single worker. The first request blocks until its (client) context is
 	// cancelled; the rest must never be scheduled.
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -110,7 +113,10 @@ func TestOrchestrateCancellationStopsScheduling(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	done := make(chan []feedOutcome, 1)
-	go func() { done <- orchestrate(ctx, d, feeds) }()
+	go func() {
+		outcomes, _ := orchestrate(ctx, d, feeds)
+		done <- outcomes
+	}()
 
 	<-started // first fetch is in flight
 	cancel()  // interrupt the run

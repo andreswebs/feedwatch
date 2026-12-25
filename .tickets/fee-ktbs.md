@@ -1,6 +1,6 @@
 ---
 id: fee-ktbs
-status: open
+status: closed
 deps: [fee-1y4n]
 links: []
 created: 2026-12-24T21:43:15Z
@@ -185,3 +185,20 @@ comment `**Feature: 004-improvements, Property N: <property text>**`.
 - `make build` is green.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:19:24Z**
+
+Done. `internal/poll/site.go` (`siteOf`, `hostOf` removed) and
+`internal/poll/lanes.go` (`RunLanes`, `VerdictFor`, `waitSeconds`). Call sites
+of `orchestrate` were 1 production and 5 test, as in the evidence.
+
+`orchestrate` returns the deferrals and `Run` discards them for now; `fee-4hr9`
+persists them. Until then a deferred feed stays due.
+
+`wait_seconds` rounds up. A non-429 error with a spent budget does not cool the
+site, since Requirement 2.2 covers successful responses only.
+
+For `fee-9ayl`: `Verdict.Wait` is 0 when unknown, and the visit callback runs on
+lane goroutines, so write results by index.

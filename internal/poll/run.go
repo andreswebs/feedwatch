@@ -105,7 +105,7 @@ func Run(ctx context.Context, d Deps, names []string, force bool, filter core.Li
 	// successful uninterrupted run is never aborted by an arbitrary deadline and
 	// an interrupt mid-poll still durably records the completed work instead of
 	// aborting it with a context-canceled store write.
-	outcomes := orchestrate(ctx, d, feeds)
+	outcomes, _ := orchestrate(ctx, d, feeds)
 	persistCtx, stop := graceAfterCancel(ctx, persistGrace)
 	defer stop()
 	totals, feedErrs, err := consume(persistCtx, d, outcomes)

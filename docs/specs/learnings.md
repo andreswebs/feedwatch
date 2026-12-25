@@ -3464,3 +3464,16 @@ one.
   for sources.
 - An entry error gives the source and position ("entry 2 of
   `FEEDWATCH_HEADERS`"), never the entry, which may be a bare credential.
+
+## fee-ktbs: site lanes and cooldown
+
+- The site key drops the port, so all loopback test servers are one site. A test
+  that needs parallel fetches must use distinct host names (the live concurrency
+  test routes them to one server through `fetch.WithProxy`), and a test that
+  polls many loopback feeds must pass `--per-host-delay 0s`, or it waits a
+  second per feed.
+- `RunLanes` raises its warnings after all lanes have ended, in first-seen site
+  order, so the callback is never called concurrently and output is stable.
+- `VerdictFor` reads the budget headers of successful responses only: the fetch
+  client returns no result beside an HTTP error, and Requirement 2.2 asks for no
+  more. A non-429 error that also declares a spent budget does not cool the site.

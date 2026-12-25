@@ -3,10 +3,7 @@ package poll
 import (
 	"context"
 	"errors"
-	"net/url"
 	"time"
-
-	"golang.org/x/sync/errgroup"
 
 	"github.com/andreswebs/feedwatch/core"
 	"github.com/andreswebs/feedwatch/internal/fetch"
@@ -22,7 +19,7 @@ type Deps struct {
 	Parser       parse.Parser
 	Clock        core.Clock
 	Concurrency  int           // worker-pool size; values below 1 fall back to 1
-	PerHostDelay time.Duration // politeness delay between same-host requests
+	PerHostDelay time.Duration // politeness delay between same-site requests
 
 	// DefaultInterval is the fallback poll interval when neither the feed's own
 	// interval nor a parsed <ttl> is set. FailureThreshold and MaxBackoff tune
@@ -56,61 +53,19 @@ type feedOutcome struct {
 	err    *core.FeedError
 }
 
-// orchestrate fetches and parses the given feeds concurrently, returning one
-// outcome per feed in input order. Feeds are grouped by host so same-host
-// requests are serialized onto a single worker with a per-host politeness
-// delay, and the host groups run in parallel under an errgroup bounded by
-// Concurrency. A feed's failure is captured into its outcome and never cancels
-// siblings; only a cancelled context (an interrupt signal) stops scheduling.
-func orchestrate(ctx context.Context, d Deps, feeds []core.Feed) []feedOutcome {
-	if len(feeds) == 0 {
-		return nil
-	}
-
-	type indexed struct {
-		feed core.Feed
-		idx  int
-	}
-	groups := make(map[string][]indexed)
-	var hostOrder []string
-	for i, f := range feeds {
-		h := hostOf(f.URL)
-		if _, ok := groups[h]; !ok {
-			hostOrder = append(hostOrder, h)
-		}
-		groups[h] = append(groups[h], indexed{feed: f, idx: i})
-	}
-
-	concurrency := d.Concurrency
-	if concurrency < 1 {
-		concurrency = 1
-	}
-
+// orchestrate fetches and parses the given feeds in site lanes (see RunLanes),
+// returning one outcome per visited feed in input order, and the feeds a site
+// cooldown kept from being visited. A feed's failure is captured into its
+// outcome and never cancels siblings; a cancelled context (an interrupt signal)
+// stops scheduling, and the feeds it cuts off appear in neither result.
+func orchestrate(ctx context.Context, d Deps, feeds []core.Feed) ([]feedOutcome, []Deferral) {
 	outcomes := make([]*feedOutcome, len(feeds))
-	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(concurrency)
-
-	for _, h := range hostOrder {
-		group := groups[h]
-		g.Go(func() error {
-			for j, it := range group {
-				select {
-				case <-gctx.Done():
-					return nil
-				default:
-				}
-				if j > 0 && d.PerHostDelay > 0 {
-					if !sleepContext(gctx, d.PerHostDelay) {
-						return nil
-					}
-				}
-				oc := fetchAndParse(gctx, d, it.feed)
-				outcomes[it.idx] = &oc
-			}
-			return nil
-		})
-	}
-	_ = g.Wait()
+	cfg := Lanes{Concurrency: d.Concurrency, PerHostDelay: d.PerHostDelay, Warn: d.Warn}
+	deferrals := RunLanes(ctx, cfg, feeds, func(ctx context.Context, i int, f core.Feed) Verdict {
+		oc := fetchAndParse(ctx, d, f)
+		outcomes[i] = &oc
+		return VerdictFor(oc.result, oc.err)
+	})
 
 	res := make([]feedOutcome, 0, len(feeds))
 	for _, oc := range outcomes {
@@ -118,7 +73,7 @@ func orchestrate(ctx context.Context, d Deps, feeds []core.Feed) []feedOutcome {
 			res = append(res, *oc)
 		}
 	}
-	return res
+	return res, deferrals
 }
 
 // fetchAndParse runs the conditional-GET fetch and, on a 200, parses the body.
@@ -148,17 +103,6 @@ func asFeedError(feedURL string, err error) *core.FeedError {
 		return fe
 	}
 	return core.NetworkErr(feedURL, err)
-}
-
-// hostOf returns the host of a feed URL for politeness grouping, falling back
-// to the raw string when it does not parse so unparseable URLs still group
-// deterministically.
-func hostOf(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return raw
-	}
-	return u.Host
 }
 
 // sleepContext waits for d or until ctx is cancelled, reporting whether the
