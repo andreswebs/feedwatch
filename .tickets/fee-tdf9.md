@@ -1,6 +1,6 @@
 ---
 id: fee-tdf9
-status: open
+status: closed
 deps: [fee-y4p5, fee-t1ek, fee-o5ua, fee-qrsb, fee-balv, fee-xhf5, fee-9ayl, fee-fm92, fee-dxzx, fee-29lh, fee-2zq2]
 links: []
 created: 2026-12-24T21:43:15Z
@@ -172,3 +172,24 @@ behavior to assert. They are checked by review at the epic gate `fee-0jfd`.
   it was fixed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:34:10Z**
+
+Done in `internal/command/acceptance_test.go`: the five scenarios and the scope
+tests, all through `Run`. Nothing was added to `internal/e2e`, no golden was
+added, and nothing sleeps. The Acceptance Tests section still matches the ticket.
+
+No defect was found in the code of the earlier tickets.
+
+Differences from the ticket text:
+
+- Every scenario asserts on decoded envelopes, since ports and due times vary.
+- The local feed in scenario 4 is named after a live test server address instead
+  of `https://example.org/source`, so that a request for it would be recorded.
+- `items --feed <url with comma>` runs after a forced `poll`, since `add` stores no
+  items.
+
+Found on the way, older than this epic and not fixed: flags after a bare `-` are
+silently ignored, so `import - --no-validate` still validates. See the learnings.

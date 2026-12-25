@@ -3546,3 +3546,14 @@ one.
   `import` takes the label as the alias. So a feed without an alias gains one on
   the round trip. That was already true of fetched feeds and local feeds follow
   the same rule.
+
+## fee-tdf9: acceptance scenarios
+
+- Flags written after a bare `-` are not parsed: `import - --no-validate`
+  validates anyway, and `import - --bogus` is accepted. The CLI library stops
+  reading flags there and the leftover arguments are never checked. Write flags
+  before `-`.
+- Setting up a feed with `add` sends a request, which spoils a scenario that
+  counts them. The scenarios subscribe through `import --no-validate` instead.
+- To prove a local feed is never requested, name it after a live test address. A
+  made-up address would only show that nothing came back.
