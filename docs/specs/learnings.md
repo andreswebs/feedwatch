@@ -3570,3 +3570,10 @@ one.
 - `Secret` has a third unredactable path besides `%p` and JSON map keys: `fmt`
   cannot call methods on a value in an unexported struct field, so it prints the
   content. The library guide lists all three.
+
+## fee-p843: no automatic Referer
+
+- `net/http` sets `Referer` before it calls `CheckRedirect`, and `headerTransport`
+  runs after it, so one deletion in the hook removes the automatic value and keeps
+  a configured one. It must stay ahead of the hook's early returns: tests run over
+  loopback, where the private origin returns early.

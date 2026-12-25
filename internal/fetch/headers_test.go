@@ -2,6 +2,7 @@ package fetch_test
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -50,7 +51,7 @@ func hostHeader(host, name, value string) core.HostHeader {
 
 func fetchWith(t *testing.T, target string, hs core.HeaderSet, opts ...fetch.Option) {
 	t.Helper()
-	f, err := fetch.New(append(opts, fetch.WithAllowPrivate(true), fetch.WithHeaders(hs))...)
+	f, err := fetch.New(append([]fetch.Option{fetch.WithAllowPrivate(true), fetch.WithHeaders(hs)}, opts...)...)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -93,7 +94,7 @@ func TestHeadersAreResolvedPerRedirectHop(t *testing.T) {
 			t.Errorf("%s: Accept = %q, want %q", w.server, got, wantAccept)
 		}
 		for name, values := range w.got {
-			if name != "Referer" && strings.Contains(strings.Join(values, " "), "t0ken") && w.server != "origin" {
+			if strings.Contains(strings.Join(values, " "), "t0ken") && w.server != "origin" {
 				t.Errorf("%s received the origin's credential in %s", w.server, name)
 			}
 		}
@@ -132,6 +133,20 @@ func TestHeadersOverrideAtTheirScope(t *testing.T) {
 			},
 			header: "X-Probe", onA: "h", onB: "g",
 		},
+		{
+			name: "global referer",
+			set: func(_, _ string) core.HeaderSet {
+				return core.HeaderSet{Global: []core.Header{{Name: "Referer", Value: "https://reader.example/"}}}
+			},
+			header: "Referer", onA: "https://reader.example/", onB: "https://reader.example/",
+		},
+		{
+			name: "referer scoped to the redirect target",
+			set: func(_, b string) core.HeaderSet {
+				return core.HeaderSet{Host: []core.HostHeader{hostHeader(b, "Referer", "https://reader.example/")}}
+			},
+			header: "Referer", onA: "", onB: "https://reader.example/",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -146,6 +161,45 @@ func TestHeadersOverrideAtTheirScope(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRedirectsCarryNoAutomaticReferer(t *testing.T) {
+	const feedPath = "/feed?key=k3y"
+	for _, allowPrivate := range []bool{false, true} {
+		t.Run(fmt.Sprintf("allowPrivate=%v", allowPrivate), func(t *testing.T) {
+			last := newRecorder(t, "")
+			middle := newRecorder(t, last.URL)
+			first := newRecorder(t, middle.URL+feedPath)
+			fetchWith(t, first.URL+feedPath, core.HeaderSet{}, fetch.WithAllowPrivate(allowPrivate))
+			for name, rec := range map[string]*recorder{"second hop": middle, "third hop": last} {
+				if rec.Got == nil {
+					t.Fatalf("%s: not requested", name)
+				}
+				if got, sent := rec.Got["Referer"]; sent {
+					t.Errorf("%s: Referer = %q, want none", name, got)
+				}
+			}
+		})
+	}
+
+	t.Run("same host", func(t *testing.T) {
+		var target http.Header
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/feed" {
+				http.Redirect(w, r, "/moved", http.StatusMovedPermanently)
+				return
+			}
+			target = maps.Clone(r.Header)
+		}))
+		t.Cleanup(srv.Close)
+		fetchWith(t, srv.URL+feedPath, core.HeaderSet{})
+		if target == nil {
+			t.Fatal("redirect target: not requested")
+		}
+		if got, sent := target["Referer"]; sent {
+			t.Errorf("Referer = %q, want none", got)
+		}
+	})
 }
 
 func TestNoConfiguredHeadersSendsOnlyTheClientsOwn(t *testing.T) {

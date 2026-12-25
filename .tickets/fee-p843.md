@@ -1,6 +1,6 @@
 ---
 id: fee-p843
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-25T12:05:39Z
@@ -81,3 +81,16 @@ same host included, with no setting to restore it.
 - `make build` is green, and any regenerated golden was reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T12:09:04Z**
+
+Done. `checkRedirect` in `internal/fetch/ssrf.go` deletes `Referer` before any
+early return, so it covers `--allow-private`, a private origin, the same host,
+and every hop of a chain. A `Referer` configured globally or for the target host
+is still sent, because `headerTransport` runs below the hook.
+
+`TestHeadersAreResolvedPerRedirectHop` used to exempt `Referer` from its
+credential check; the exemption is gone. The fixture server already logs every
+header, so TC-HEADERS-003 only needed a new expectation.

@@ -378,7 +378,8 @@ fixture server, and the variables and helper above.
   ```
 
 - **Expected:** the poll succeeds. In the log the request for `/redirect` has both
-  headers, and the one for `/feeds/rss20.xml` has `X-Everyone` only.
+  headers. The one for `/feeds/rss20.xml` has `X-Everyone` only: no credential, and
+  no `Referer` with the address it came from.
 
 #### TC-HEADERS-004: Refused entries exit 64 before any request (P0)
 
@@ -714,6 +715,7 @@ fixture server, and the variables and helper above.
 | 7.1 to 7.7 hints                              | TC-HINT-001, TC-HEADERS-001                                                |
 | 8.1 to 8.8 header scope and precedence        | TC-HEADERS-001, TC-HEADERS-002, TC-HEADERS-003, TC-HEADERS-006             |
 | 8.9, 8.10 refused entries                     | TC-HEADERS-004                                                             |
+| 8.16 no `Referer` on a redirect               | TC-HEADERS-003                                                             |
 | 8.12, 8.13 secrecy                            | TC-HEADERS-004, TC-HEADERS-005                                             |
 | 9.1 to 9.8, 9.15 to 9.20 `ingest`             | TC-INGEST-001, TC-INGEST-002, TC-INGEST-003                                |
 | 9.9 to 9.14 local feeds elsewhere             | TC-LOCAL-001, TC-LOCAL-002, TC-LOCAL-003                                   |

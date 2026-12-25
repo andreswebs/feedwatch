@@ -56,6 +56,10 @@ releases.
   time, so a check of many feeds of one site takes longer. An interrupted `check`
   now omits the feeds it did not reach instead of reporting them as failed.
 
+- **A followed redirect no longer carries a `Referer` header.** It held the
+  previous address, which may contain a token. A publisher that requires one needs
+  it configured with `--header` or `--host-header`.
+
 - **Out-of-range settings are rejected**: `Config.Validate` fails for fewer than 1
   retry attempt, a maximum backoff that is not positive, a negative per-host
   delay, or a negative failure threshold (exit 78 on the command line).

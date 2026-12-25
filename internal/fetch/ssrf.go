@@ -80,6 +80,10 @@ type ssrfGuard struct {
 // flag for the result, enforces the redirect limit, and blocks a
 // public-to-private redirect unless allowPrivate is set.
 func (g *ssrfGuard) checkRedirect(req *http.Request, via []*http.Request) error {
+	// net/http has already copied the previous URL here, and a feed URL can hold
+	// a token. headerTransport adds a configured Referer later, so it survives.
+	req.Header.Del("Referer")
+
 	if len(via) >= maxRedirects {
 		return core.NetworkErr(originURL(via), fmt.Errorf("stopped after %d redirects", maxRedirects))
 	}

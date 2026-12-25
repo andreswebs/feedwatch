@@ -325,6 +325,8 @@ The rules:
   and `If-Modified-Since`.
 - **A redirect to another host drops the first host's headers.** The new host
   receives the global headers and its own.
+- **A redirect carries no `Referer`**, because the previous address may hold a
+  token. To send one, configure it like any other header.
 - **A `User-Agent` header replaces `--user-agent`** wherever that header applies.
 
 A refused or malformed entry is a usage error (exit 64), raised before any request
