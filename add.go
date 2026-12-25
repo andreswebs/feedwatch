@@ -53,24 +53,36 @@ type AddResult struct {
 // upsert of its alias and interval, reported with created false. Tags follow
 // omitted-preserves, given-replaces: a re-add without any tag keeps the feed in
 // its lanes, while a given set replaces the stored one outright.
+//
+// A URL that identifies a local feed is never requested: the feed is reported
+// unchanged, whatever else the request asks for, with a feed_is_local advisory.
 func (a *App) Add(ctx context.Context, req AddRequest) (AddResult, error) {
 	if err := req.Validate(); err != nil {
 		return AddResult{}, err
 	}
+	st, err := a.resolveStore(ctx)
+	if err != nil {
+		return AddResult{}, err
+	}
+	existing, found, err := findFeed(ctx, st, req.URL)
+	if err != nil {
+		return AddResult{}, err
+	}
+	// A local feed's identifier may look like a URL, but it must never be
+	// requested, so this comes before the fetch.
+	if found && existing.Source == core.SourceLocal {
+		a.warnf("feed_is_local",
+			"the feed is local and was left unchanged",
+			"to fetch it instead, remove it with 'feedwatch rm' and add it again; its stored items are removed too",
+			map[string]any{"feed_url": existing.URL})
+		return addResult(existing, false), nil
+	}
+
 	fetcher, err := a.resolveFetcher()
 	if err != nil {
 		return AddResult{}, err
 	}
 	if err := validateParsesAsFeed(ctx, fetcher, a.resolveParser(), req.URL); err != nil {
-		return AddResult{}, err
-	}
-
-	st, err := a.resolveStore(ctx)
-	if err != nil {
-		return AddResult{}, err
-	}
-	created, err := feedIsNew(ctx, st, req.URL)
-	if err != nil {
 		return AddResult{}, err
 	}
 
@@ -96,11 +108,15 @@ func (a *App) Add(ctx context.Context, req AddRequest) (AddResult, error) {
 		}
 	}
 
+	return addResult(feed, !found), nil
+}
+
+func addResult(feed core.Feed, created bool) AddResult {
 	res := AddResult{Head: OKHead(), URL: feed.URL, Alias: feed.Alias, Tags: feed.Tags, Created: created}
 	if feed.Interval > 0 {
 		res.Interval = feed.Interval.String()
 	}
-	return res, nil
+	return res
 }
 
 // isAbsoluteHTTPURL reports whether raw is an absolute http(s) URL with a host,
@@ -142,17 +158,17 @@ func validateParsesAsFeed(ctx context.Context, f Fetcher, p Parser, feedURL stri
 	return nil
 }
 
-// feedIsNew reports whether the feed is not yet subscribed, distinguishing a
-// not-found feed (a fresh subscription) from a real store failure. A not-found
-// GetFeed returns a usage-category *FeedError; any other error propagates.
-func feedIsNew(ctx context.Context, st store.Store, feedURL string) (bool, error) {
-	_, err := st.GetFeed(ctx, feedURL)
+// findFeed looks a feed up by URL or alias, distinguishing a feed that is not
+// subscribed (found is false) from a real store failure. A not-found GetFeed
+// returns a usage-category *FeedError; any other error propagates.
+func findFeed(ctx context.Context, st store.Store, ref string) (feed core.Feed, found bool, err error) {
+	feed, err = st.GetFeed(ctx, ref)
 	if err == nil {
-		return false, nil
+		return feed, true, nil
 	}
 	var fe *core.FeedError
 	if errors.As(err, &fe) && fe.Category == core.CatUsage {
-		return true, nil
+		return core.Feed{}, false, nil
 	}
-	return false, err
+	return core.Feed{}, false, err
 }

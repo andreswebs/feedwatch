@@ -1,6 +1,6 @@
 ---
 id: fee-dxzx
-status: open
+status: closed
 deps: [fee-w4yo, fee-xhf5, fee-9ayl]
 links: []
 created: 2026-12-24T21:43:15Z
@@ -148,3 +148,15 @@ accepts a non-HTTP string in `add`.
 - `make build` is green.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:26:31Z**
+
+Done. `activeIn` and `checkTargets` select `source = http`; `poll.RejectLocal`
+is the shared usage error for named feeds; `add` looks the feed up before the
+fetch and returns a local one unchanged with a `feed_is_local` warning.
+
+`findFeed` in `add.go` replaces `feedIsNew` and returns the feed as well; the
+ingest use case can reuse it. The reading of Requirement 9.9 recorded in this
+ticket held: a non-HTTP identifier is still refused by `add`'s validation.

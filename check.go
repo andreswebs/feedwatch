@@ -174,13 +174,14 @@ func (a *App) Check(ctx context.Context, req CheckRequest) (CheckResult, error) 
 }
 
 // checkTargets resolves the feeds a check targets: the named references, or the
-// active feeds the filter selects when none were named. An unresolvable
-// reference propagates, so a typo aborts the check rather than silently
+// active fetched feeds the filter selects when none were named. An unresolvable
+// reference, or one naming a local feed, propagates, so a typo aborts the check rather than silently
 // narrowing it. Status filtering stays first, so a disabled feed carrying the
 // lane's tag is still skipped.
 func checkTargets(ctx context.Context, st store.Store, names []string, filter core.ListFilter) ([]core.Feed, error) {
 	if len(names) == 0 {
 		filter.Status = core.FeedActive
+		filter.Source = core.SourceHTTP
 		return st.ListFeeds(ctx, filter)
 	}
 	feeds := make([]core.Feed, 0, len(names))
@@ -190,6 +191,9 @@ func checkTargets(ctx context.Context, st store.Store, names []string, filter co
 			return nil, err
 		}
 		feeds = append(feeds, f)
+	}
+	if err := poll.RejectLocal(feeds); err != nil {
+		return nil, err
 	}
 	return feeds, nil
 }

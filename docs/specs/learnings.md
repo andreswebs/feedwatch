@@ -3506,3 +3506,12 @@ one.
   report each of them as a failure.
 - `failureHint` in the root package is the one rule for a failure's hint, shared
   by the `poll` and `check` envelopes.
+
+## fee-dxzx: local feeds are never fetched
+
+- `add` looks the URL up before it fetches, because a local feed's identifier may
+  be a valid URL that must never be requested. The store is therefore opened,
+  and created on a fresh machine, even when the fetch then fails; no feed row is
+  left behind.
+- The local-feed check for named feeds runs after every name resolves, so an
+  unknown name keeps its precedence and one error lists every local feed named.
