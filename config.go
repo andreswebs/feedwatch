@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/andreswebs/feedwatch/core"
+	"github.com/andreswebs/feedwatch/internal/version"
 )
 
 // Config is the resolved, immutable configuration handed to New and from there
@@ -18,7 +19,7 @@ import (
 // > env > defaults); no library package parses flags or environment.
 type Config struct {
 	Store            string         // FEEDWATCH_DB: filesystem path or postgres:// DSN
-	UserAgent        string         // FEEDWATCH_USER_AGENT
+	UserAgent        string         // FEEDWATCH_USER_AGENT; empty means DefaultUserAgent()
 	DefaultInterval  time.Duration  // default poll interval
 	Concurrency      int            // worker pool size
 	ConnectTimeout   time.Duration  // dial deadline
@@ -38,8 +39,12 @@ type Config struct {
 	Headers          core.HeaderSet // extra request headers, global and host-scoped
 }
 
-// DefaultUserAgent is sent when no user agent is configured.
-const DefaultUserAgent = "feedwatch"
+// DefaultUserAgent returns the user agent sent when none is configured. It names
+// the version and a contact URL, so a publisher reading a log can tell what is
+// calling.
+func DefaultUserAgent() string {
+	return "feedwatch/" + version.Current() + " (+https://github.com/andreswebs/feedwatch)"
+}
 
 // The store backends feedwatch can name. The value is reported verbatim by
 // migrate, so it is part of the output contract.
@@ -70,7 +75,7 @@ func (c Config) Backend() string {
 // environment and filesystem lookups.
 func Defaults() Config {
 	return Config{
-		UserAgent:        DefaultUserAgent,
+		UserAgent:        DefaultUserAgent(),
 		DefaultInterval:  time.Hour,
 		Concurrency:      8,
 		ConnectTimeout:   5 * time.Second,

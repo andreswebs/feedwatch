@@ -135,3 +135,33 @@ func TestAppSendsConfiguredHeaders(t *testing.T) {
 		t.Errorf("request headers = %v, want the global and this host's headers only", got)
 	}
 }
+
+// TestAppUserAgent pins that an embedding program that leaves UserAgent empty
+// identifies itself as feedwatch, and that a configured value is sent as given.
+func TestAppUserAgent(t *testing.T) {
+	for configured, want := range map[string]string{
+		"":           feedwatch.DefaultUserAgent(),
+		"custom/1.0": "custom/1.0",
+		"feedwatch":  "feedwatch",
+	} {
+		t.Run(configured, func(t *testing.T) {
+			srv := testsupport.NewFeedServer()
+			t.Cleanup(srv.Close)
+			srv.Register("/feed", testsupport.Endpoint{Body: `<rss version="2.0"><channel><title>Blog</title></channel></rss>`})
+
+			cfg := feedwatch.Defaults()
+			cfg.UserAgent = configured
+			app, err := feedwatch.New(cfg, feedwatch.WithStore(testsupport.NewInMemoryStore(nil)))
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+			t.Cleanup(func() { _ = app.Close() })
+			if _, err := app.Add(context.Background(), feedwatch.AddRequest{URL: srv.URL("/feed")}); err != nil {
+				t.Fatalf("Add: %v", err)
+			}
+			if got := srv.LastRequest("/feed").Get("User-Agent"); got != want {
+				t.Errorf("User-Agent = %q, want %q", got, want)
+			}
+		})
+	}
+}

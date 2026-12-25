@@ -1,6 +1,6 @@
 ---
 id: fee-balv
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-24T21:43:15Z
@@ -111,3 +111,11 @@ here by hiding the default.
 - `make build` is green, goldens regenerated and reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:11:01Z**
+
+`feedwatch.DefaultUserAgent()` returns `feedwatch/<version> (+https://github.com/andreswebs/feedwatch)`; `Defaults()` uses it and `New` fills an empty `Config.UserAgent`. Configured values are sent verbatim, tested through a real fetch and through the CLI flag and environment variable.
+
+Golden fallout was wider than the evidence listed: every `help/*.stdout` that prints global options changed, not only the root help, plus `schema/all.stdout`. The diffs are the default string only. `fetch`'s own leaf default is unchanged. Changelog and user guide are `fee-ep6c`.

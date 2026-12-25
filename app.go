@@ -40,6 +40,9 @@ func New(cfg Config, opts ...Option) (*App, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	if cfg.UserAgent == "" {
+		cfg.UserAgent = DefaultUserAgent()
+	}
 	a := &App{cfg: cfg, clock: core.SystemClock}
 	for _, opt := range opts {
 		opt(a)

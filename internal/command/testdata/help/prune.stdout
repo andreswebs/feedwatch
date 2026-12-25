@@ -17,7 +17,7 @@ GLOBAL OPTIONS:
    --log-level LEVEL           log LEVEL: error, warn, info, or debug (default: "info")
    --quiet                     raise the log floor to errors only
    --no-color                  disable color in text output
-   --user-agent string         HTTP User-Agent header (default: "feedwatch") [$FEEDWATCH_USER_AGENT]
+   --user-agent string         HTTP User-Agent header (default: "feedwatch/dev (+https://github.com/andreswebs/feedwatch)") [$FEEDWATCH_USER_AGENT]
    --concurrency int           worker pool size for concurrent polling (default: 8) [$FEEDWATCH_CONCURRENCY]
    --connect-timeout duration  dial deadline per feed (default: 5s)
    --timeout duration          overall deadline per feed (default: 30s)

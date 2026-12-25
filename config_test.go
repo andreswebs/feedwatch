@@ -6,12 +6,14 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/andreswebs/feedwatch"
 	"github.com/andreswebs/feedwatch/core"
+	"github.com/andreswebs/feedwatch/internal/version"
 )
 
 func TestDefaultsMatchAppendixA(t *testing.T) {
@@ -41,6 +43,19 @@ func TestDefaultsMatchAppendixA(t *testing.T) {
 		if c.got != c.want {
 			t.Errorf("Defaults().%s = %v, want %v", c.name, c.got, c.want)
 		}
+	}
+}
+
+func TestDefaultUserAgentIdentifiesTheBuild(t *testing.T) {
+	ua := feedwatch.DefaultUserAgent()
+	if !regexp.MustCompile(`^feedwatch/\S+ \(\+https://github\.com/andreswebs/feedwatch\)$`).MatchString(ua) {
+		t.Errorf("DefaultUserAgent() = %q", ua)
+	}
+	if !strings.Contains(ua, version.Current()) {
+		t.Errorf("DefaultUserAgent() = %q, want it to name version %q", ua, version.Current())
+	}
+	if got := feedwatch.Defaults().UserAgent; got != ua {
+		t.Errorf("Defaults().UserAgent = %q, want %q", got, ua)
 	}
 }
 

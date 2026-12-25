@@ -3408,9 +3408,18 @@ one.
 ## fee-nkfh: header transport
 
 - Configured headers are applied below `http.Client`, on a clone of each hop's
-  request. `net/http` copies the headers of the *original* request onto a
+  request. `net/http` copies the headers of the _original_ request onto a
   redirected one, so anything set there would have to be stripped per hop; a
   header that was never on it cannot follow a redirect.
 - `Config.Validate` returns a header failure unchanged, a usage error (exit 64)
   among checks that otherwise wrap `core.ErrConfig` (exit 78), as Requirements
   8.9 and 8.10 ask.
+
+## fee-balv: identifying default user agent
+
+- `DefaultUserAgent` is now a function because the version is a link-time value.
+  `go test` runs without `-ldflags`, so the help and schema goldens print
+  `feedwatch/dev (...)`; running the suite with a version override would fail
+  them.
+- An explicitly empty `--user-agent ""` also resolves to the default, since
+  `New` cannot tell an empty value from an absent one.
