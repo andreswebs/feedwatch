@@ -1,19 +1,7 @@
 ---
 id: fee-5d25
 status: closed
-deps:
-  [
-    fee-63n9,
-    fee-u0i4,
-    fee-q6t3,
-    fee-12gs,
-    fee-ydl6,
-    fee-7r0v,
-    fee-gyos,
-    fee-8cau,
-    fee-2heq,
-    fee-171q,
-  ]
+deps: [fee-63n9, fee-u0i4, fee-q6t3, fee-12gs, fee-ydl6, fee-7r0v, fee-gyos, fee-8cau, fee-2heq, fee-171q]
 links: []
 created: 2026-06-29T15:36:08Z
 type: epic

@@ -1,19 +1,7 @@
 ---
 id: fee-171q
 status: closed
-deps:
-  [
-    fee-63n9,
-    fee-vzu8,
-    fee-4q22,
-    fee-55gy,
-    fee-on7r,
-    fee-as1j,
-    fee-t8ez,
-    fee-gyos,
-    fee-8cau,
-    fee-2heq,
-  ]
+deps: [fee-63n9, fee-vzu8, fee-4q22, fee-55gy, fee-on7r, fee-as1j, fee-t8ez, fee-gyos, fee-8cau, fee-2heq]
 links: []
 created: 2026-06-29T15:36:08Z
 type: epic

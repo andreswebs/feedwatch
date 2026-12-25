@@ -1,17 +1,7 @@
 ---
 id: fee-isds
 status: closed
-deps:
-  [
-    fee-63n9,
-    fee-0l84,
-    fee-jf82,
-    fee-nkks,
-    fee-gyos,
-    fee-8cau,
-    fee-2heq,
-    fee-171q,
-  ]
+deps: [fee-63n9, fee-0l84, fee-jf82, fee-nkks, fee-gyos, fee-8cau, fee-2heq, fee-171q]
 links: []
 created: 2026-06-29T15:36:08Z
 type: epic
