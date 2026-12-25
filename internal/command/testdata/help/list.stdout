@@ -5,7 +5,7 @@ USAGE:
    feedwatch list [options]
 
 OPTIONS:
-   --tag string [ --tag string ]  tag to filter by (repeatable); all feeds when omitted
+   --tag string [ --tag string ]  tag to filter by (repeatable, or comma-separated); all feeds when omitted
    --match string                 multi-tag semantics: 'all' (default) or 'any' (default: "all")
    --help, -h                     show help
 

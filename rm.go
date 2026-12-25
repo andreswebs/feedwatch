@@ -16,7 +16,7 @@ import (
 // selector rules are explicit here rather than left to the store.
 type RemoveRequest struct {
 	Ref   string   `arg:"ref"`
-	Tags  []string `flag:"tag" values:"list" usage:"unsubscribe every feed carrying this tag (repeatable), deleting their stored items too; cannot be combined with a named feed"`
+	Tags  []string `flag:"tag" values:"list" usage:"unsubscribe every feed carrying this tag (repeatable, or comma-separated), deleting their stored items too; cannot be combined with a named feed"`
 	Match string   `flag:"match" default:"all" usage:"multi-tag semantics: 'all' (default) or 'any'"`
 }
 

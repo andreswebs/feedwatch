@@ -16,7 +16,7 @@ import (
 // property of the subscription, so it is filtered here rather than by the items
 // use case, which narrows over item history instead.
 type ListRequest struct {
-	Tags  []string `flag:"tag" values:"list" usage:"tag to filter by (repeatable); all feeds when omitted"`
+	Tags  []string `flag:"tag" values:"list" usage:"tag to filter by (repeatable, or comma-separated); all feeds when omitted"`
 	Match string   `flag:"match" default:"all" usage:"multi-tag semantics: 'all' (default) or 'any'"`
 }
 

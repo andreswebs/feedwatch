@@ -22,9 +22,9 @@ import (
 type PollRequest struct {
 	Feeds  []string `arg:"feed" variadic:"true"`
 	Force  bool     `flag:"force" alias:"all" usage:"poll every active feed, ignoring the schedule"`
-	Tags   []string `flag:"tag" values:"list" usage:"poll only feeds carrying this tag (repeatable); cannot be combined with named feeds"`
+	Tags   []string `flag:"tag" values:"list" usage:"poll only feeds carrying this tag (repeatable, or comma-separated); cannot be combined with named feeds"`
 	Match  string   `flag:"match" default:"all" usage:"multi-tag semantics: 'all' (default) or 'any'"`
-	Fields []string `flag:"fields" values:"list" usage:"project new items to a subset of item fields; full item when omitted"`
+	Fields []string `flag:"fields" values:"list" usage:"project new items to a subset of item fields (repeatable, or comma-separated); full item when omitted"`
 }
 
 // Validate reports whether the request is usable. Naming feeds and naming a lane

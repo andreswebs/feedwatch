@@ -17,7 +17,7 @@ type AddRequest struct {
 	URL      string        `arg:"url"`
 	Alias    string        `flag:"alias" usage:"short, unique name to reference the feed"`
 	Interval time.Duration `flag:"interval" usage:"minimum poll interval; 0 uses the configured default"`
-	Tags     []string      `flag:"tag" values:"list" usage:"tag to assign (repeatable); omitted preserves existing tags on a re-add, given replaces them; use 'tag --clear' to remove every tag"`
+	Tags     []string      `flag:"tag" values:"list" usage:"tag to assign (repeatable, or comma-separated); omitted preserves existing tags on a re-add, given replaces them; use 'tag --clear' to remove every tag"`
 }
 
 // Validate rejects anything that is not an absolute http(s) URL, so add never

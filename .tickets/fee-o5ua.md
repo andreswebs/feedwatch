@@ -1,6 +1,6 @@
 ---
 id: fee-o5ua
-status: open
+status: closed
 deps: [fee-t1ek]
 links: []
 created: 2026-12-25T00:23:26Z
@@ -128,3 +128,22 @@ Expect changes in `help/` for `add`, `check`, `export`, `items`, `list`,
 - `make build` is green, goldens regenerated and reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:15:31Z**
+
+Done. The tree holds 14 repeatable flags today, 13 of them list flags (`tag`
+on 8 commands, `fields` on 2, `add`/`remove`/`set` on `tag`) and one verbatim
+(`items --feed`).
+
+The guard is `TestRepeatableFlagsAgree` in
+`internal/command/repeatable_guard_test.go`; `TestRepeatableFaultDetects`
+proves it can fail for each kind of fault.
+
+The `--fields` help now reads "... item fields (repeatable, or
+comma-separated), from author, ...", since two adjacent parentheses read badly.
+
+Goldens changed: `help/` and `schema/` for add, check, export, items, list,
+poll, prune, rm, and tag, plus `schema/all.stdout`. `docs/usage.md` still has the
+old short wording in places; that belongs to `fee-ep6c`.

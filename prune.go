@@ -20,7 +20,7 @@ import (
 type PruneRequest struct {
 	KeepDays *int     `flag:"keep-days" usage:"tombstone items older than this many days"`
 	MaxItems *int     `flag:"max-items" usage:"keep at most this many items per feed, tombstoning the rest"`
-	Tags     []string `flag:"tag" values:"list" usage:"prune only feeds carrying this tag (repeatable); narrows a prune rather than authorizing one, so a bound is still required; all feeds when omitted"`
+	Tags     []string `flag:"tag" values:"list" usage:"prune only feeds carrying this tag (repeatable, or comma-separated); narrows a prune rather than authorizing one, so a bound is still required; all feeds when omitted"`
 	Match    string   `flag:"match" default:"all" usage:"multi-tag semantics: 'all' (default) or 'any'"`
 }
 

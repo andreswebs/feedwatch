@@ -75,5 +75,5 @@ func (d Deps) pollAction(ctx context.Context, cmd *cliv3.Command) error {
 // string that enumerates the projectable field names, as itemsFlags does.
 func pollFlags() []cliv3.Flag {
 	return withUsage(flagsFor(feedwatch.PollRequest{}), "fields",
-		"project new items to a subset of item fields ("+strings.Join(core.ItemFieldNames(), ", ")+"); full item when omitted")
+		"project new items to a subset of item fields (repeatable, or comma-separated), from "+strings.Join(core.ItemFieldNames(), ", ")+"; full item when omitted")
 }

@@ -6,7 +6,7 @@ USAGE:
 
 OPTIONS:
    --feed string [ --feed string ]      feed url or alias to query (repeatable); all feeds when omitted
-   --tag string [ --tag string ]        tag to filter by (repeatable); all feeds when omitted
+   --tag string [ --tag string ]        tag to filter by (repeatable, or comma-separated); all feeds when omitted
    --match string                       multi-tag semantics: 'all' (default) or 'any' (default: "all")
    --since string                       lower time bound: RFC3339 or relative such as 24h or 7d
    --until string                       upper time bound: RFC3339 or relative such as 24h or 7d
@@ -15,7 +15,7 @@ OPTIONS:
    --order string                       sort: 'published|fetched asc|desc' (default: "published desc")
    --time-field string                  axis for --since/--until: 'published' or 'fetched' (default: "published")
    --contains string                    substring matched over title and content
-   --fields string [ --fields string ]  project to a subset of item fields (author, base_url, categories, content_html, content_mime_type, content_text, enclosures, feed_url, fetched_at, id, link, published_at, summary, summary_text, title, updated_at); full item when omitted
+   --fields string [ --fields string ]  project to a subset of item fields (repeatable, or comma-separated), from author, base_url, categories, content_html, content_mime_type, content_text, enclosures, feed_url, fetched_at, id, link, published_at, summary, summary_text, title, updated_at; full item when omitted
    --help, -h                           show help
 
 GLOBAL OPTIONS:

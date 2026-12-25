@@ -61,6 +61,9 @@ type FlagSchema struct {
 	Default any      `json:"default,omitempty"`
 	Usage   string   `json:"usage,omitempty"`
 	Env     []string `json:"env,omitempty"`
+	// Separator is what splits one value into several, present only on a flag
+	// that splits; a repeatable flag without it takes each value whole.
+	Separator string `json:"separator,omitempty"`
 }
 
 // SchemaError describes one entry of the tool-level error inventory: a stable
@@ -298,6 +301,7 @@ func flagSchema(f cliv3.Flag) FlagSchema {
 		}
 	case *cliv3.StringSliceFlag:
 		fs.Type = "stringSlice"
+		fs.Separator = ","
 		if len(v.Value) > 0 {
 			fs.Default = v.Value
 		}

@@ -3447,3 +3447,10 @@ one.
   that itself reads `--feed=x` would be split too.
 - `cmd.StringSlice` reads a verbatim flag as well: it only asserts that the
   stored value is a `[]string`, so no second reader is needed.
+
+## fee-o5ua: separator in the schema and one help wording
+
+- The guard over the command tree reads the marshaled schema entry, not the Go
+  struct, because the contract is that the `separator` key is absent for a flag
+  that does not split. A new comma-splitting flag must also be added to the
+  name list in that test.

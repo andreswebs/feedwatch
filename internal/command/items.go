@@ -56,5 +56,5 @@ func (d Deps) itemsAction(ctx context.Context, cmd *cliv3.Command) error {
 // names, which are known only at runtime.
 func itemsFlags() []cliv3.Flag {
 	return withUsage(flagsFor(feedwatch.ItemsRequest{}), "fields",
-		"project to a subset of item fields ("+strings.Join(core.ItemFieldNames(), ", ")+"); full item when omitted")
+		"project to a subset of item fields (repeatable, or comma-separated), from "+strings.Join(core.ItemFieldNames(), ", ")+"; full item when omitted")
 }

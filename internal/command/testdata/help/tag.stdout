@@ -5,9 +5,9 @@ USAGE:
    feedwatch tag [options] URL|ALIAS
 
 OPTIONS:
-   --add string [ --add string ]        tag to add (repeatable); idempotent
-   --remove string [ --remove string ]  tag to remove (repeatable); removing an absent tag is a no-op
-   --set string [ --set string ]        replace the feed's tags with exactly these
+   --add string [ --add string ]        tag to add (repeatable, or comma-separated); idempotent
+   --remove string [ --remove string ]  tag to remove (repeatable, or comma-separated); removing an absent tag is a no-op
+   --set string [ --set string ]        replace the feed's tags with exactly these (repeatable, or comma-separated)
    --clear                              remove every tag from the feed
    --help, -h                           show help
 

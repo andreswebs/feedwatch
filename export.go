@@ -12,7 +12,7 @@ import (
 // subscription; naming tags exports one lane, combined per Match, so a lane can
 // be handed to another reader on its own.
 type ExportRequest struct {
-	Tags  []string `flag:"tag" values:"list" usage:"export only feeds carrying this tag (repeatable); all feeds when omitted"`
+	Tags  []string `flag:"tag" values:"list" usage:"export only feeds carrying this tag (repeatable, or comma-separated); all feeds when omitted"`
 	Match string   `flag:"match" default:"all" usage:"multi-tag semantics: 'all' (default) or 'any'"`
 }
 
