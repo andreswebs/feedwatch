@@ -243,6 +243,35 @@ func TestFetchStopsWhenTheRateLimitOutlastsTheTimeout(t *testing.T) {
 	}
 }
 
+// TestFetchForbidden covers the 403 that means a spent budget, which needs both
+// signals, beside every 403 that means a refusal. None is ever retried, not even
+// when the wait fits the timeout.
+func TestFetchForbidden(t *testing.T) {
+	for name, tt := range map[string]struct {
+		header map[string]string
+		wait   time.Duration
+		remedy string
+	}{
+		"no requests left and a wait": {map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1"}, time.Second, "--per-host-delay"},
+		"no requests left, no wait":   {map[string]string{"X-RateLimit-Remaining": "0"}, 0, "--user-agent"},
+		"a wait alone":                {map[string]string{"Retry-After": "1"}, 0, "--user-agent"},
+		"requests left and a wait":    {map[string]string{"X-RateLimit-Remaining": "5", "X-RateLimit-Reset": "1"}, 0, "--user-agent"},
+		"no rate-limit headers":       {nil, 0, "--user-agent"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, url, calls, slept := scripted(t, []response{{403, tt.header}}, WithRetry(3, time.Millisecond))
+			_, err := c.Fetch(context.Background(), core.FetchRequest{URL: url})
+			var fe *core.FeedError
+			if !errors.As(err, &fe) || fe.Status != 403 || fe.RetryAfter != tt.wait || !strings.Contains(fe.Remedy, tt.remedy) {
+				t.Errorf("error = %+v, want a 403 with RetryAfter %s and a remedy naming %s", fe, tt.wait, tt.remedy)
+			}
+			if calls.Load() != 1 || len(*slept) != 0 {
+				t.Errorf("requests = %d, sleeps = %v; want 1 and none", calls.Load(), *slept)
+			}
+		})
+	}
+}
+
 func TestFetchRateLimitWithoutAHintUsesTheBackoff(t *testing.T) {
 	c, url, calls, slept := scripted(t, []response{{429, nil}}, WithRetry(2, 7*time.Millisecond))
 	_, err := c.Fetch(context.Background(), core.FetchRequest{URL: url})

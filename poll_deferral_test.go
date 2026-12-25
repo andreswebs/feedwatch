@@ -38,11 +38,19 @@ func jsonObject(t *testing.T, v any) map[string]any {
 	return out
 }
 
+// TestPollReportsDeferredFeeds covers both refusals that mean a rate limit.
 func TestPollReportsDeferredFeeds(t *testing.T) {
+	for _, status := range []int{429, 403} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) { testPollReportsDeferredFeeds(t, status) })
+	}
+}
+
+func testPollReportsDeferredFeeds(t *testing.T, status int) {
+	t.Helper()
 	const ok, refused, left = "https://busy.example/1", "https://busy.example/2", "https://busy.example/3"
-	app, _, _ := newPollApp(t, noDelay, nil,
+	app, st, _ := newPollApp(t, noDelay, nil,
 		pollFeed{url: ok, items: []core.Item{wireItem("i1", "One")}},
-		pollFeed{url: refused, fetchErr: httpFailure(refused, 429, time.Minute)},
+		pollFeed{url: refused, fetchErr: httpFailure(refused, status, time.Minute)},
 		pollFeed{url: left},
 		pollFeed{url: "https://calm.example/1", notDue: true},
 	)
@@ -64,13 +72,18 @@ func TestPollReportsDeferredFeeds(t *testing.T) {
 		t.Fatalf("failures = %+v, want one", res.Failures)
 	}
 	f := res.Failures[0]
-	if f.Category != core.CatHTTP || f.Status != 429 || f.RetryAfter != 60 {
-		t.Errorf("failure = %+v, want an http 429 with retry_after 60", f)
+	if f.Category != core.CatHTTP || f.Status != status || f.RetryAfter != 60 {
+		t.Errorf("failure = %+v, want an http %d with retry_after 60", f, status)
 	}
 	for _, want := range []string{"--per-host-delay", due.Format(time.RFC3339)} {
 		if !strings.Contains(f.Hint, want) {
 			t.Errorf("hint %q lacks %q", f.Hint, want)
 		}
+	}
+
+	stored, err := st.GetFeed(context.Background(), refused)
+	if err != nil || stored.FailureCount != 0 || stored.RateLimitCount != 1 {
+		t.Errorf("stored feed = %+v (%v), want no failure and one refusal", stored, err)
 	}
 
 	req := feedwatch.PollRequest{Fields: []string{"title"}}

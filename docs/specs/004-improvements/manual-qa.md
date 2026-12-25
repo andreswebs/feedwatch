@@ -68,7 +68,9 @@ subscribes without one, so every feed is due and the server has seen nothing:
 subscribe() {
   {
     printf '<opml version="2.0"><body>'
-    for url in "$@"; do printf '<outline type="rss" text="" xmlUrl="%s"/>' "${url}"; done
+    for url in "$@"; do
+      printf '<outline type="rss" text="" xmlUrl="%s"/>' "$(printf '%s' "${url}" | sed 's/&/\&amp;/g')"
+    done
     printf '</body></opml>'
   } | feedwatch import --no-validate -
 }
@@ -78,7 +80,7 @@ subscribe() {
 
 | Route                                         | Behavior                                                                                               |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `/throttled/<name>?reset=<n>&header=<h>`      | HTTP 429, with the wait in header `h` (default `X-RateLimit-Reset: 60`). An empty `h` sends no wait.    |
+| `/throttled/<name>?reset=<n>&header=<h>`      | HTTP 429, with the wait in header `h` (default `X-RateLimit-Reset: 60`). An empty `h` sends no wait. Add `status=403` to answer with that status, and `remaining=0` to report a spent budget. |
 | `/budget/<name>?remaining=<k>&reset=<n>`      | Serves the fixture, and reports the remaining requests (default 0) and when they reset (default 60).   |
 | `/protected/<name>?header=<h>`                | HTTP 401 unless the request carries header `h` (default `Authorization`), then the fixture.            |
 
@@ -256,6 +258,25 @@ fixture server, and the variables and helper above.
 - **Expected:** exit 2; `checked` 1, `failed` 1, `deferred` 1, and the deferral has
   only a `feed_url`. `list` shows `rate_limited` 0 and no `last_error` for both
   feeds.
+
+#### TC-RATELIMIT-011: A 403 is a rate limit only with a spent budget (P1)
+
+- **Steps:**
+
+  ```sh
+  subscribe "${FIX}/throttled/a.xml?status=403&remaining=0" "${FIX}/throttled/z.xml"
+  feedwatch poll | jq -c '[.failed, .deferred, (.failures[0] | .status, .retry_after, .hint)]'
+  subscribe "${ALT}/throttled/b.xml?status=403&header=Retry-After"
+  feedwatch poll | jq -c '[.failed, .deferred, (.failures[0] | .status, .retry_after, .hint)]'
+  feedwatch list | jq -c '.feeds[] | [.url, .failures, .rate_limited]'
+  ```
+
+- **Expected:** the first poll reports 1 failed and 1 deferred, with status 403,
+  `retry_after` 60, and the rate-limit hint. The second reports 1 failed and 0
+  deferred, with status 403, a `null` `retry_after`, and the hint naming
+  `--user-agent`: a wait alone is not enough. `list` shows `failures` 0 and
+  `rate_limited` 1 for `a.xml`, and 1 and 0 for `b.xml`. The log shows one request
+  for each of those two, and none for `z.xml`.
 
 ### Module: Settings (SETTINGS)
 
@@ -750,6 +771,7 @@ fixture server, and the variables and helper above.
 | 1.1 to 1.5 wait headers                       | TC-RATELIMIT-006, TC-RATELIMIT-007                                         |
 | 1.6 exhausted budget                          | TC-RATELIMIT-004                                                           |
 | 1.7 to 1.9 waiting within a run               | TC-RATELIMIT-007, TC-RATELIMIT-008                                         |
+| 1.10 a 403 with a spent budget                | TC-RATELIMIT-011                                                           |
 | 2.1 to 2.9 cooldown and deferral              | TC-RATELIMIT-001, TC-RATELIMIT-004                                         |
 | 2.10 `check`                                  | TC-RATELIMIT-010                                                           |
 | 2.11, 2.12 forced polls                       | TC-RATELIMIT-003                                                           |

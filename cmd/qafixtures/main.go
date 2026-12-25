@@ -26,7 +26,9 @@
 //	                           SIGINT-mid-poll, ordering).
 //	GET /throttled/<name>?reset=<n>&header=<h>  respond 429 with the wait in
 //	                           header h (default X-RateLimit-Reset: 60; an empty
-//	                           h sends no hint).
+//	                           h sends no hint). &status=<code> answers with
+//	                           another status, and &remaining=<k> also reports the
+//	                           remaining request budget.
 //	GET /budget/<name>?remaining=<k>&reset=<n>  serve the fixture and report the
 //	                           remaining request budget (default 0) and when it
 //	                           resets (default 60).
@@ -227,6 +229,11 @@ func handleRedirect(w http.ResponseWriter, r *http.Request) {
 // handleThrottled refuses every request the way a rate-limited publisher does.
 func handleThrottled(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	status := atoiDefault(q.Get("status"), http.StatusTooManyRequests)
+	if status < 400 || status > 599 {
+		http.Error(w, "status must be 4xx or 5xx", http.StatusBadRequest)
+		return
+	}
 	header := "X-RateLimit-Reset"
 	if q.Has("header") {
 		header = q.Get("header")
@@ -234,7 +241,10 @@ func handleThrottled(w http.ResponseWriter, r *http.Request) {
 	if header != "" {
 		w.Header().Set(header, queryDefault(r, "reset", "60"))
 	}
-	w.WriteHeader(http.StatusTooManyRequests)
+	if q.Has("remaining") {
+		w.Header().Set("X-RateLimit-Remaining", q.Get("remaining"))
+	}
+	w.WriteHeader(status)
 	writeBody(w, []byte("throttled\n"))
 }
 

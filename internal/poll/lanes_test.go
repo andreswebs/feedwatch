@@ -177,6 +177,8 @@ func TestVerdictFor(t *testing.T) {
 	}{
 		"429 with a wait":            {err: &core.FeedError{Category: core.CatHTTP, Status: http.StatusTooManyRequests, RetryAfter: time.Hour}, want: Verdict{true, time.Hour}},
 		"429 without a wait":         {err: &core.FeedError{Category: core.CatHTTP, Status: http.StatusTooManyRequests}, want: Verdict{Cooldown: true}},
+		"403 with a spent budget":    {err: &core.FeedError{Category: core.CatHTTP, Status: http.StatusForbidden, RetryAfter: time.Hour}, want: Verdict{true, time.Hour}},
+		"any other 403":              {err: &core.FeedError{Category: core.CatHTTP, Status: http.StatusForbidden}},
 		"budget spent":               {res: exhausted, want: Verdict{true, time.Minute}},
 		"budget spent, body invalid": {res: exhausted, err: &core.FeedError{Category: core.CatParse}, want: Verdict{true, time.Minute}},
 		"budget spent, reset unknown": {

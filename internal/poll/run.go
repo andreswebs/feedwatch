@@ -64,8 +64,8 @@ type Result struct {
 	// Deferrals are the feeds not requested because their site went into a
 	// cooldown, in feed-selection order. They are outside Polled and Skipped.
 	Deferrals []Deferred
-	// RetryAt maps the URL of each feed refused with a 429, a subset of Failed,
-	// to its next-due time.
+	// RetryAt maps the URL of each feed refused by rate limiting, a subset of
+	// Failed, to its next-due time.
 	RetryAt map[string]time.Time
 }
 

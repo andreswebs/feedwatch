@@ -357,7 +357,7 @@ Feeds of one site are requested one at a time, `--per-host-delay` apart, while
 different sites are requested concurrently.
 
 **A rate limit stops the run for that site only.** This happens when a feed ends
-in HTTP 429, or when a successful response reports that no requests remain
+in HTTP 429 or in the HTTP 403 described below, or when a successful response reports that no requests remain
 (`RateLimit-Remaining` or `X-RateLimit-Remaining` is zero) and says when the limit
 resets. The site's remaining feeds are not requested. They are **deferred**:
 counted in `deferred`, listed in `deferrals`, and left out of `polled`, `failed`,
@@ -379,7 +379,13 @@ the deferred ones, but never later than `--max-backoff`. Without a stated wait
 they are due again after their normal interval. `--force` ignores that schedule,
 so a forced poll requests the site again.
 
-**A 429 never disables a feed.** The refused feed is reported in `failures`, with
+**An HTTP 403 can be a rate limit too.** Some servers answer 403 once a request
+budget is spent. When the response says that no requests remain **and** names a
+wait, feedwatch treats the refusal like a 429, except that it never waits and
+retries within the run. The reported `status` stays 403. Any other 403, including
+one with only a `Retry-After`, is an ordinary failure.
+
+**A rate limit never disables a feed.** The refused feed is reported in `failures`, with
 `retry_after` giving the seconds until it is due, but its failure count does not
 change. A separate count, `rate_limited` in `list`, tracks refusals in a row and
 returns to zero on the next success. When it reaches `--failure-threshold`, a
@@ -500,7 +506,8 @@ entry per failed feed.
 only present for `http` failures. `timeout` is a distinct `category`; no
 `message` parsing is needed to distinguish a timeout from other network errors.
 `hint` names the setting to change and is present for HTTP 401, 403, and 429.
-`retry_after` is present for HTTP 429: the seconds until the feed is next due.
+`retry_after` is present for a feed refused by [rate limiting](#rate-limits): the
+seconds until the feed is next due.
 
 `deferred` counts the feeds that were due but not requested because their site
 declared a rate limit, and `deferrals` lists them with the time each is `next_due`.
@@ -830,7 +837,7 @@ quiet:
 {"schema_version":1,"level":"warning","code":"feed_auto_disabled","message":"feed disabled after 10 consecutive failures","hint":"re-enable with: feedwatch enable <feed>","details":{"feed_url":"https://flaky.example/feed.xml","failures":10}}
 ```
 
-HTTP 429 does not count toward the threshold, so a throttled feed is never
+A refusal by rate limiting does not count toward the threshold, so a throttled feed is never
 disabled for it (see [Rate limits](#rate-limits)).
 
 The warning does not change the poll exit code (a poll where every targeted feed

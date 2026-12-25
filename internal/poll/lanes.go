@@ -139,12 +139,12 @@ func WaitSeconds(d time.Duration) int64 {
 	return s
 }
 
-// VerdictFor reports whether a fetch outcome puts its site in a cooldown: a 429,
-// or a received response that declares its request budget spent and says when it
-// resets. An err from parsing a received body does not hide what its response
-// headers said.
+// VerdictFor reports whether a fetch outcome puts its site in a cooldown: a
+// rate-limit refusal, or a received response that declares its request budget
+// spent and says when it resets. An err from parsing a received body does not hide
+// what its response headers said.
 func VerdictFor(res core.FetchResult, err *core.FeedError) Verdict {
-	if isRateLimited(err) {
+	if err.RateLimited() {
 		return Verdict{Cooldown: true, Wait: err.RetryAfter}
 	}
 	if res.RateLimit.Exhausted && res.RateLimit.Wait > 0 {

@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/andreswebs/feedwatch/internal/terr"
@@ -41,7 +42,7 @@ type FeedError struct {
 	Status     int           // HTTP status when Category == CatHTTP, else 0
 	Message    string        // human message; falls back to Err.Error()
 	Err        error         // wrapped cause
-	RetryAfter time.Duration // rate-limit hint on an HTTP 429; 0 when none
+	RetryAfter time.Duration // wait declared by a rate-limit response; 0 when none
 	Remedy     string        // instance-level hint; overrides the class hint
 }
 
@@ -84,6 +85,19 @@ func (e *FeedError) Detail() string {
 		return e.Err.Error()
 	}
 	return ""
+}
+
+// RateLimited reports whether the fetch was refused by rate limiting rather than
+// by a fault of the feed: an HTTP 429, or an HTTP 403 with RetryAfter set. Some
+// servers answer 403 once a request budget is spent, so a Fetcher sets RetryAfter
+// on a 403 only when the response declares both that no requests remain and how
+// long to wait; any other 403 is an ordinary refusal. It is false for a nil error.
+func (e *FeedError) RateLimited() bool {
+	if e == nil || e.Category != CatHTTP {
+		return false
+	}
+	return e.Status == http.StatusTooManyRequests ||
+		(e.Status == http.StatusForbidden && e.RetryAfter > 0)
 }
 
 // NetworkErr builds a feed-scoped network-category error wrapping cause.

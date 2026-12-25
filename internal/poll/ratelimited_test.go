@@ -39,21 +39,25 @@ func TestRateLimitedScheduleIsBounded(t *testing.T) {
 	}
 }
 
-// refusals is a generated sequence of rate-limited (true) and deferred (false)
-// outcomes for a feed in some starting state.
+// refusals is a generated sequence of outcomes for a feed in some starting state:
+// the HTTP status of a rate-limit refusal, or 0 for a deferral.
 type refusals struct {
-	RateLimited []bool
-	Waits       []time.Duration
-	Threshold   int
-	Failures    int
-	Disabled    bool
+	Statuses  []int
+	Waits     []time.Duration
+	Threshold int
+	Failures  int
+	Disabled  bool
 }
 
 func (refusals) Generate(r *rand.Rand, _ int) reflect.Value {
 	q := refusals{Threshold: r.Intn(6), Failures: r.Intn(3), Disabled: r.Intn(4) == 0}
 	for range r.Intn(12) {
-		q.RateLimited = append(q.RateLimited, r.Intn(3) > 0)
-		q.Waits = append(q.Waits, time.Duration(r.Intn(3))*time.Hour)
+		status, wait := []int{0, 429, 403}[r.Intn(3)], time.Duration(r.Intn(3))*time.Hour
+		if status == 403 {
+			wait += time.Hour // without a wait, a 403 is an ordinary failure
+		}
+		q.Statuses = append(q.Statuses, status)
+		q.Waits = append(q.Waits, wait)
 	}
 	return reflect.ValueOf(q)
 }
@@ -79,9 +83,13 @@ func TestRateLimitsNeverPenalize(t *testing.T) {
 		before, err := s.GetFeed(ctx, url)
 		must(t, err)
 
-		for i, limited := range q.RateLimited {
-			if limited {
-				must(t, second(RecordRateLimited(ctx, s, fixedTime, url, "429", q.Waits[i], time.Hour, 90*time.Minute, q.Threshold, nil)))
+		d := Deps{Store: s, Clock: fixedTime, DefaultInterval: time.Hour, MaxBackoff: 90 * time.Minute, FailureThreshold: q.Threshold}
+		for i, status := range q.Statuses {
+			if status != 0 {
+				refusal := core.HTTPErr(url, status, errors.New("refused"))
+				refusal.RetryAfter = q.Waits[i]
+				_, _, err := consume(ctx, d, []feedOutcome{{feed: before, err: refusal}})
+				must(t, err)
 			} else {
 				must(t, second(RecordDeferred(ctx, s, fixedTime, url, q.Waits[i], time.Hour, 90*time.Minute)))
 			}

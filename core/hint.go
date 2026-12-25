@@ -7,7 +7,8 @@ import (
 
 // RemediationHint returns the setting to change after a fetch failed with the
 // given HTTP status, or "" when the status has no specific remedy. nextDue is
-// when the feed is next due, stated for a rate limit when known. The text is
+// when the feed is next due, stated for a rate limit when known. For a rate-limited
+// 403 (see FeedError.RateLimited), pass http.StatusTooManyRequests. The text is
 // built from these two arguments alone, so it cannot carry response content or
 // a configured header value.
 func RemediationHint(status int, nextDue *time.Time) string {

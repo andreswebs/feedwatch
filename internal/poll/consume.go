@@ -3,7 +3,6 @@ package poll
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"time"
 
 	"github.com/andreswebs/feedwatch/core"
@@ -17,7 +16,7 @@ import (
 // first time. The count of feeds skipped as not-due is not derivable from
 // outcomes (those feeds are never fetched); the output-shaping stage adds it
 // from the selection result. retryAt is the next-due time of each feed refused
-// with a 429, by feed URL.
+// by rate limiting, by feed URL.
 type pollTotals struct {
 	polled    int
 	fetched   int
@@ -33,8 +32,8 @@ type pollTotals struct {
 // validators, assigns dedup keys and upserts items (returning only the unseen
 // ones), and records a success that reschedules the feed honoring its <ttl> or
 // interval. A failed outcome drives the failure lifecycle (count, backoff,
-// auto-disable), or the non-penalizing rate-limited one for a 429, and is
-// collected into the returned per-feed errors.
+// auto-disable), or the non-penalizing rate-limited one for a refusal by
+// rate limiting, and is collected into the returned per-feed errors.
 //
 // The returned error is a hard, whole-invocation failure: a store write that
 // fails maps to a failure code (70, the internal/unclassified class) and aborts
@@ -50,7 +49,7 @@ func consume(ctx context.Context, d Deps, outcomes []feedOutcome) (pollTotals, [
 		if oc.err != nil {
 			totals.failed++
 			feedErrs = append(feedErrs, oc.err)
-			if isRateLimited(oc.err) {
+			if oc.err.RateLimited() {
 				nextDue, err := d.recordRateLimited(ctx, oc)
 				if err != nil {
 					return totals, feedErrs, err
@@ -136,7 +135,7 @@ func (d Deps) recordFailure(ctx context.Context, oc feedOutcome) error {
 	return nil
 }
 
-// recordRateLimited drives the rate-limited lifecycle for a 429 outcome and
+// recordRateLimited drives the rate-limited lifecycle for a refused outcome and
 // returns the feed's next-due time.
 func (d Deps) recordRateLimited(ctx context.Context, oc feedOutcome) (time.Time, error) {
 	interval := effectiveInterval(oc.feed.Interval, 0, d.DefaultInterval)
@@ -162,11 +161,6 @@ func (d Deps) recordDeferrals(ctx context.Context, deferrals []Deferral) ([]Defe
 		recorded = append(recorded, Deferred{FeedURL: df.Feed.URL, NextDue: nextDue})
 	}
 	return recorded, nil
-}
-
-// isRateLimited reports whether a feed's fetch was refused with an HTTP 429.
-func isRateLimited(err *core.FeedError) bool {
-	return err != nil && err.Category == core.CatHTTP && err.Status == http.StatusTooManyRequests
 }
 
 // effectiveInterval picks a feed's poll interval: its own configured interval

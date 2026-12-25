@@ -284,6 +284,16 @@ func TestThrottledRefusesWithAHint(t *testing.T) {
 	}
 }
 
+func TestThrottledAnswersWithAnotherStatus(t *testing.T) {
+	rec := get(t, "/throttled/a?status=403&remaining=0")
+	if rec.Code != http.StatusForbidden || rec.Header().Get("X-RateLimit-Remaining") != "0" || rec.Header().Get("X-RateLimit-Reset") != "60" {
+		t.Errorf("status = %d, headers = %v, want a 403 with no requests left for 60 seconds", rec.Code, rec.Header())
+	}
+	if code := get(t, "/throttled/a?status=200").Code; code != http.StatusBadRequest {
+		t.Errorf("status=200: status = %d, want 400", code)
+	}
+}
+
 func TestBudgetServesTheFixtureWithItsRemainder(t *testing.T) {
 	rec := get(t, "/budget/rss20.xml?reset=45")
 	if rec.Code != http.StatusOK || rec.Body.Len() == 0 {

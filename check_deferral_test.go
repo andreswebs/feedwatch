@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -16,10 +17,17 @@ import (
 )
 
 func TestCheckDefersARateLimitedSite(t *testing.T) {
+	for _, status := range []int{429, 403} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) { testCheckDefersARateLimitedSite(t, status) })
+	}
+}
+
+func testCheckDefersARateLimitedSite(t *testing.T, status int) {
+	t.Helper()
 	const refused = "https://busy.example/1"
 	var warnings []string
 	app, st, fetcher := newPollApp(t, noDelay, func(code, _, _ string, _ any) { warnings = append(warnings, code) },
-		pollFeed{url: refused, fetchErr: httpFailure(refused, 429, time.Minute)},
+		pollFeed{url: refused, fetchErr: httpFailure(refused, status, time.Minute)},
 		pollFeed{url: "https://busy.example/2"},
 		pollFeed{url: "https://busy.example/3"},
 	)

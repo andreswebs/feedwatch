@@ -44,7 +44,9 @@ releases.
   never disables the feed. The feed is due again when the wait named by the server
   ends, or after its normal interval when none is named, instead of after
   exponential backoff. Anyone relying on auto-disable to drop throttled feeds must
-  use `rate_limited` in `list` or the `feed_rate_limited` warning instead.
+  use `rate_limited` in `list` or the `feed_rate_limited` warning instead. An HTTP
+  403 that says no requests remain and names a wait is treated the same way, with
+  its status still reported as 403; any other 403 remains a failure.
 
 - **`poll` and `check` stop requesting a site that declares a rate limit.** Its
   remaining feeds are deferred and reported in `deferrals` instead of being
@@ -197,7 +199,7 @@ releases.
   be updated.
   - `poll` and `check`: `deferred` and `deferrals`.
   - Entries in `failures`: `hint` when the failure has a specific remedy, and in
-    `poll` also `retry_after` for HTTP 429.
+    `poll` also `retry_after` for a refusal by rate limiting.
   - Feed views in `list`, `enable`, and `disable`: `source` and `rate_limited`.
     The text table of `list` gains the same two columns.
 

@@ -3603,3 +3603,12 @@ one.
 - This replaces the round-trip behavior recorded under fee-2zq2. The label is
   compared exactly with the entry's own address, which is what `export` writes; a
   label that is some other URL is still a name somebody chose.
+
+## fee-eauz: a 403 as a rate limit
+
+- `RetryAfter > 0` is what marks a 403 as a rate limit, so the decision is made once,
+  where the response headers are visible, and every later layer asks
+  `FeedError.RateLimited`. A 403 that names a wait without a spent budget must
+  therefore leave `RetryAfter` at zero; the wait is dropped on purpose.
+- `RemediationHint` still takes a status. A caller passes 429 for a rate-limited
+  403 instead of the function learning about waits.

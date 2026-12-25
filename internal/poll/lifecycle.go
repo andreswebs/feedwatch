@@ -69,10 +69,11 @@ func RecordFailure(ctx context.Context, s store.Store, clk core.Clock, url strin
 	return nil
 }
 
-// RecordRateLimited records a fetch refused with an HTTP 429. A throttled feed is
-// healthy, so unlike RecordFailure this never touches the failure count or the
-// status, however often it happens: it stores the last error and schedules the
-// next poll, which it returns.
+// RecordRateLimited records a fetch refused by rate limiting (see
+// core.FeedError.RateLimited). A throttled feed is healthy, so unlike
+// RecordFailure this never touches the failure count or the status, however often
+// it happens: it stores the last error and schedules the next poll, which it
+// returns.
 //
 // When the consecutive count reaches a positive threshold it raises
 // feed_rate_limited through warn once, on the crossing, since such a feed is

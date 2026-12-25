@@ -3,6 +3,7 @@ package feedwatch
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"time"
 
 	"github.com/andreswebs/feedwatch/core"
@@ -300,7 +301,11 @@ func shapePollFailure(fe *core.FeedError, retryAt map[string]time.Time, now time
 // due.
 func failureHint(fe *core.FeedError, nextDue *time.Time) string {
 	if fe.Category == core.CatHTTP {
-		if hint := core.RemediationHint(fe.Status, nextDue); hint != "" {
+		status := fe.Status
+		if fe.RateLimited() {
+			status = http.StatusTooManyRequests
+		}
+		if hint := core.RemediationHint(status, nextDue); hint != "" {
 			return hint
 		}
 	}

@@ -225,10 +225,14 @@ func (f *Client) Fetch(ctx context.Context, req core.FetchRequest) (core.FetchRe
 			return res, nil
 		default:
 			httpErr := core.HTTPErr(req.URL, res.Status, fmt.Errorf("server returned HTTP %d", res.Status))
-			httpErr.Remedy = core.RemediationHint(res.Status, nil)
-			if res.Status == http.StatusTooManyRequests {
+			hintStatus := res.Status
+			if res.Status == http.StatusTooManyRequests || (res.Status == http.StatusForbidden && res.RateLimit.Exhausted) {
 				httpErr.RetryAfter = res.RateLimit.Wait
 			}
+			if httpErr.RateLimited() {
+				hintStatus = http.StatusTooManyRequests
+			}
+			httpErr.Remedy = core.RemediationHint(hintStatus, nil)
 			if last || !isTransient(res.Status, nil) {
 				return core.FetchResult{}, httpErr
 			}

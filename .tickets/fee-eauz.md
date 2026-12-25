@@ -1,6 +1,6 @@
 ---
 id: fee-eauz
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-25T12:05:40Z
@@ -103,3 +103,21 @@ condition by setting `RetryAfter`.
 - `make build` is green, and any regenerated golden was reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T12:16:29Z**
+
+Done. `Fetch` sets `RetryAfter` on a 403 only when the response reports no
+requests left and names a wait; `core` gains `(*FeedError).RateLimited`, which
+the lane verdict, the lifecycle, and the hints consult in place of
+`isRateLimited`. The status stays 403 and it is never retried within a run.
+
+Design Property 9 now sends its refusals through `consume`, with both statuses,
+so it covers the routing as well as the lifecycle functions.
+
+The fixture route `/throttled/<name>` takes `status` and `remaining`. The
+`subscribe` helper of the QA plan did not escape `&` in a URL; it does now. After
+this change every case of the 004 QA plan was run against the built binary and
+matched its expectation. That was a rehearsal: the gate `fee-sqai` is still the
+owner's.

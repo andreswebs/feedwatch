@@ -344,6 +344,12 @@ limiting by reporting what the server declared:
   `Status: 429`, and the declared wait in `RetryAfter`. A zero `RetryAfter` means
   the server named no wait: the site's remaining feeds are still deferred, and the
   feed is due again after its normal interval.
+- On HTTP 403, set `RetryAfter` only when the response declares both that no
+  requests remain and how long to wait. That makes the refusal a rate limit, like a
+  429. With `RetryAfter` at zero a 403 is an ordinary failure, which counts toward
+  disabling the feed.
+
+`(*core.FeedError).RateLimited` reports which of the two a failure is.
 
 ## Implementing a custom store
 
