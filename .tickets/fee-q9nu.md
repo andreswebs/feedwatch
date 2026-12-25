@@ -39,7 +39,7 @@ prove an absence, so this is a reading task:
 
 ## Breaking changes to accept
 
-Each is recorded in `CHANGELOG.md` by `fee-ep6c`. Confirm the entry exists,
+Each is recorded in `CHANGELOG.md` by `fee-ep6c` or by the fix that made it. Confirm the entry exists,
 reads correctly, and that you still want the change:
 
 | Change                                                               | Who it breaks                                   |
@@ -50,13 +50,17 @@ reads correctly, and that you still want the change:
 | `items --feed a,b` no longer selects two feeds                       | callers that joined feeds with a comma          |
 | a 429 no longer counts toward auto-disable                           | consumers relying on auto-disable for throttling |
 | `check` serializes per site                                          | callers timing `check` across one site          |
+| an argument a command does not use exits 64                          | scripts with a stray argument or flags after `-` |
+| an unusable environment value exits 78 instead of 70                 | callers that match on 70                        |
+| no automatic `Referer` on a redirect                                 | publishers that require it                      |
+| `import` no longer makes an address an alias                         | callers that select such feeds by that alias, which equals the URL and still works |
 
 ## Steps
 
 1. Read the `fee-sqai` execution report.
 2. Do the scope review above.
 3. Walk the table against `CHANGELOG.md`.
-4. Decide the version number for the release that carries this epic.
+4. Confirm the version number: v0.1.0, chosen by the plan owner on 2026-12-25.
 5. Close this ticket; the epic's closing procedure can then run.
 
 ## Acceptance Criteria

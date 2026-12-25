@@ -45,7 +45,10 @@ are stated where they form part of the observable contract.
 
 ## Glossary
 
-- **Rate-limit response**: an HTTP 429 response to a feed request.
+- **Rate-limit response**: an HTTP 429 response to a feed request, or an HTTP
+  403 response that declares that no requests remain in the current window and
+  carries a rate-limit hint. An HTTP 403 response without both is an ordinary
+  refusal.
 - **Rate-limit hint**: a wait duration that a response declares through one of
   the recognized headers listed in Requirement 1.
 - **Site**: the unit to which per-host politeness and cooldowns apply, as
@@ -93,14 +96,16 @@ server has already said is closed.
    window (`RateLimit-Remaining` or `X-RateLimit-Remaining` equal to zero) and
    carries a rate-limit hint, the system shall treat the site as rate limited
    for the duration of the hint without waiting for a rate-limit response.
-7. WHEN a rate-limit response carries a rate-limit hint that fits within the
+7. WHEN an HTTP 429 response carries a rate-limit hint that fits within the
    remaining overall per-feed timeout, the system shall wait for the hinted
    duration before retrying within the same invocation.
-8. IF a rate-limit response carries a rate-limit hint that exceeds the remaining
+8. IF an HTTP 429 response carries a rate-limit hint that exceeds the remaining
    overall per-feed timeout, THEN the system shall stop retrying that feed
    immediately and record the outcome without waiting.
-9. WHEN a rate-limit response carries no rate-limit hint, the system shall retry
+9. WHEN an HTTP 429 response carries no rate-limit hint, the system shall retry
    it as it retries any other transient failure.
+10. The system shall not retry an HTTP 403 response within the same invocation,
+    whether or not it is a rate-limit response.
 
 ### 2. Per-Site Cooldown Within a Run
 
@@ -134,9 +139,10 @@ feed does not turn into a burst of doomed requests against the same site.
    `failed`, or `skipped`, and shall preserve the invariant that `polled` equals
    `succeeded` plus `failed`.
 8. The system shall not let deferred feeds affect the `poll` exit code.
-9. The system shall write one warning to stderr per site placed in a cooldown,
-   naming the site, the number of feeds deferred, and the cooldown duration when
-   known.
+9. WHEN a cooldown defers at least one feed of a site, the system shall write
+   one warning to stderr for that site, naming the site, the number of feeds
+   deferred, and the cooldown duration when known. A cooldown that defers no
+   feed raises no warning.
 10. WHEN `check` validates multiple feeds, the system shall apply the same
     cooldown and report each feed it did not request as deferred rather than as
     failed.
@@ -177,7 +183,7 @@ been asked to slow down.
    skip it during due-only polls and count it in `skipped`.
 10. The system shall continue to report a feed whose fetch ended in a rate-limit
     response as a failed feed in the `poll` result envelope and in the exit code,
-    with category `http` and status `429`.
+    with category `http` and the HTTP status received, `429` or `403`.
 11. The system shall include in a `failures` entry for a rate-limit response the
     number of seconds until the feed next becomes due (`retry_after`).
 12. The system shall persist for each feed a count of consecutive rate-limit
@@ -229,6 +235,11 @@ that I can slow feedwatch down for a strict host without rebuilding it.
     `schema` command and the global help output.
 12. The user guide shall document each setting, its environment variable, and its
     default in the global flags and environment variables tables.
+13. IF an environment variable that sets a global flag holds a value the flag
+    does not accept, whether of the wrong type or outside its allowed set, THEN
+    the system shall fail the invocation as a configuration error with exit code
+    78 and name the variable in the message. The same value given through the
+    flag remains a usage error with exit code 64.
 
 ### 5. Politeness Grouping by Site
 
@@ -292,8 +303,8 @@ documentation.
    result envelopes.
 2. IF a feed's fetch ends in HTTP 401, THEN the system shall hint that the feed
    requires credentials and name the per-host header setting of Requirement 8.
-3. IF a feed's fetch ends in HTTP 403, THEN the system shall hint that the host
-   may be rejecting the client and name the user agent and per-host header
+3. IF a feed's fetch ends in an HTTP 403 response that is not a rate-limit
+   response, THEN the system shall hint that the host may be rejecting the client and name the user agent and per-host header
    settings.
 4. IF a feed's fetch ends in a rate-limit response, THEN the system shall hint
    that the host is rate limiting, state when the feed next becomes due, and
@@ -338,8 +349,9 @@ every other publisher.
    with exit code 64 and direct the caller to the host-scoped form.
 10. IF a header entry is malformed, has an empty name, contains a line break in
     its value, or names `Host`, `Content-Length`, `Transfer-Encoding`,
-    `Connection`, `If-None-Match`, or `If-Modified-Since`, THEN the system shall
-    reject the invocation as a usage error with exit code 64.
+    `Connection`, `Accept-Encoding`, `If-None-Match`, or `If-Modified-Since`,
+    THEN the system shall reject the invocation as a usage error with exit code
+    64.
 11. WHEN a `User-Agent` header is supplied through a header setting, the system
     shall send it in place of the configured user agent at that scope.
 12. The system shall not write configured header values to stdout, stderr, logs,
@@ -349,6 +361,9 @@ every other publisher.
     credentials, because command-line arguments are visible to other processes.
 15. The library shall accept the same global and host-scoped headers through its
     configuration.
+16. WHEN a request is redirected, the system shall not disclose the URL of the
+    redirecting request in a `Referer` header. A `Referer` supplied through a
+    header setting is sent at its scope like any other configured header.
 
 ### 9. Local Feed Ingestion
 
@@ -433,6 +448,10 @@ its storage, deduplication, and history queries.
     absolute URI, or one that already identifies a fetched feed, THEN the system
     shall report the entry as failed with a reason, change nothing for it, and
     continue the import.
+28. WHEN `import` creates a feed, fetched or local, from an outline whose label
+    equals the feed's own address, the system shall create it without an alias,
+    so that a feed without an alias is still without one after an export and an
+    import.
 
 ### 10. Scope Boundaries
 
@@ -517,6 +536,26 @@ never silently split into pieces.
 14. The system shall not, in this release, provide a way to write a comma
     inside a single value of a list flag, such as an escape character or a
     configurable separator.
+
+### 12. Unexpected Arguments
+
+Amends baseline Req 19 (Command Surface). It is numbered after Requirement 11
+so that the criteria numbers already cited by the design keep their meaning.
+
+**User Story**: As an AI agent, I want an argument that a command does not use
+to be refused, so that a misplaced flag or a mistyped invocation never looks
+like a success.
+
+**Acceptance Criteria**:
+
+1. IF an invocation carries more positional arguments than the command accepts,
+   THEN the system shall fail as a usage error with exit code 64, name the first
+   unexpected argument, and do nothing else.
+2. WHEN an unexpected argument begins with `-`, the system shall direct the
+   caller to write flags before the `-` argument that stands for standard input,
+   as in `import --no-validate -`.
+3. The system shall continue to accept any number of feeds on the commands that
+   take a list of feeds.
 
 ## Acceptance Tests
 
@@ -609,6 +648,10 @@ envelopes. `list --tag ai,,news` exits 64.
 | Poll of a throttled site | Remaining feeds of a site are deferred after a rate-limit response instead of being requested.          | Fewer requests and fewer failures reported per run; deferred feeds are reported separately.         |
 | `items --feed`           | A value is one feed, taken whole; `--feed a,b` no longer selects the feeds `a` and `b`.                 | Callers that joined feeds with a comma must repeat the flag; a comma in a feed name now works.      |
 | `schema` flags           | List flags gain a `separator` field.                                                                    | Additive.                                                                                           |
+| Unexpected arguments     | An argument a command does not use is a usage error (64) instead of being ignored.                      | Invocations that carried a stray argument, or flags after `import -`, now fail.                     |
+| Environment values       | An unusable value in an environment variable exits 78 (`config_error`) instead of 70.                   | Callers that matched on 70 must be updated.                                                         |
+| Redirects                | The previous URL is no longer sent as `Referer`.                                                        | A publisher that requires the automatic `Referer` needs it configured as a header.                  |
+| `import` aliases         | A label equal to the feed's own address no longer becomes its alias.                                    | Feeds restored from an `export` no longer gain an alias equal to their address.                     |
 | Command surface          | Adds `ingest`, `--header`, `--host-header`, and the four settings of Requirement 4 with their env vars. | Additive.                                                                                           |
 
 ## Appendix B: Settings Added

@@ -1,7 +1,7 @@
 ---
 id: fee-0jfd
 status: open
-deps: [fee-1y4n, fee-y4p5, fee-3mmh, fee-nkfh, fee-cd71, fee-qrsb, fee-balv, fee-w4yo, fee-ktbs, fee-4hr9, fee-xhf5, fee-9ayl, fee-fm92, fee-dxzx, fee-biyl, fee-29lh, fee-2zq2, fee-t1ek, fee-o5ua, fee-tdf9, fee-ep6c, fee-sqai, fee-q9nu]
+deps: [fee-1y4n, fee-y4p5, fee-3mmh, fee-nkfh, fee-cd71, fee-qrsb, fee-balv, fee-w4yo, fee-ktbs, fee-4hr9, fee-xhf5, fee-9ayl, fee-fm92, fee-dxzx, fee-biyl, fee-29lh, fee-2zq2, fee-t1ek, fee-o5ua, fee-tdf9, fee-ep6c, fee-sqai, fee-q9nu, fee-p843, fee-d6ob, fee-h5f4, fee-vkex, fee-eauz, fee-0c00, fee-1plo]
 links: []
 created: 2026-12-24T21:42:50Z
 type: epic
@@ -82,6 +82,20 @@ site, and a fourth surfaced while designing the header flags:
   [docs/adr/0006-cli-testing.md](docs/adr/0006-cli-testing.md); the exec suite
   stays reserved for signals.
 
+- Settled with the plan owner on 2026-12-25, after the first round of
+  implementation; the seven fixes ship in this release, before manual QA:
+  - no automatic `Referer` on any redirect; a configured one is sent;
+  - an argument a command does not use is a usage error (64) on every command;
+  - `Accept-Encoding` is refused as a configured header;
+  - an unusable environment value is a configuration error (78);
+  - a 403 with no requests left and a wait is a rate-limit response, not retried
+    within the run and with the rate-limit hint;
+  - `site_cooldown` is raised only when feeds were deferred;
+  - on import, a label equal to the entry's address yields no alias;
+  - kept as built: non-ASCII header values are accepted, a final 429 reports
+    only its own hint, and the two documented limits of `core.Secret`;
+  - the release is v0.1.0.
+
 ## Policies for every child
 
 - Each correctness property of the design is one `testing/quick` test with at
@@ -121,15 +135,22 @@ site, and a fourth surfaced while designing the header flags:
 | `fee-2zq2` | OPML local outlines                                             | `fee-w4yo`                                    |
 | `fee-tdf9` | acceptance scenarios and scope tests                            | every behavior-completing ticket              |
 | `fee-ep6c` | docs, changelog, manual QA                                      | `fee-tdf9`                                    |
-| `fee-sqai` | **owner gate:** execute the manual QA plan                      | `fee-ep6c`                                    |
+| `fee-p843` | fetch: no automatic `Referer` on a redirect                     | none                                          |
+| `fee-d6ob` | cmd: refuse unexpected arguments                                | none                                          |
+| `fee-h5f4` | cmd: unusable environment value exits 78                        | none                                          |
+| `fee-vkex` | `core`: refuse `Accept-Encoding`                                | none                                          |
+| `fee-eauz` | poll: 403 with a spent budget is a rate limit                   | none                                          |
+| `fee-0c00` | poll: `site_cooldown` only when feeds were deferred             | none                                          |
+| `fee-1plo` | import: an address is not an alias                              | none                                          |
+| `fee-sqai` | **owner gate:** execute the manual QA plan                      | `fee-ep6c` and the seven fixes above          |
 | `fee-q9nu` | **owner gate:** sign-off on scope and breaking changes          | `fee-sqai`                                    |
 
-Tags group the children by who can do them. The 21 tickets tagged
+Tags group the children by who can do them. The 28 tickets tagged
 `implementation` can be worked by an unattended agent from start to close;
 `tk ready -T implementation` is that queue. The two tickets tagged `gate`
 need the project owner, carry no `implementation` tag, and sit at the end of
 the chain: nothing tagged `implementation` depends on either, so an
-unattended run never waits on a person until all 21 are closed. A defect
+unattended run never waits on a person until all 28 are closed. A defect
 found at a gate becomes a new `implementation` ticket that the gate depends
 on.
 
@@ -188,7 +209,7 @@ Then:
 - `make build` is green (`fmt-check`, `vet`, `lint`, `test`, then compile).
 - The smoke sequence above runs end to end on a native binary with the
   documented outcomes.
-- Every one of the 132 acceptance criteria in the requirements is covered by
+- Every one of the 139 acceptance criteria in the requirements is covered by
   a child ticket's tests or, for the documentation criteria (4.12, 6.5,
   8.14, 11.12), by `fee-ep6c`.
 - All 16 correctness properties have a tagged property test.

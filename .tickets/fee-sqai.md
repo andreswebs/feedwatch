@@ -1,7 +1,7 @@
 ---
 id: fee-sqai
 status: open
-deps: [fee-ep6c]
+deps: [fee-ep6c, fee-p843, fee-d6ob, fee-h5f4, fee-vkex, fee-eauz, fee-0c00, fee-1plo]
 links: []
 created: 2026-12-25T02:45:31Z
 type: task
@@ -19,7 +19,8 @@ Owner gate, not for an unattended agent: run the manual QA plan for the 004 impr
 **Owner gate.** This ticket carries no `implementation` tag on purpose: it
 needs a person, and an unattended run must stop here and hand over. Part of
 epic `fee-0jfd`; first of the two gates that close it. Depends on `fee-ep6c`,
-which writes the plan this gate executes and adds the fixture-server
+and on the seven fixes approved on 2026-12-25, which amend the plan. `fee-ep6c`
+writes the plan this gate executes and adds the fixture-server
 endpoints it needs.
 
 The automated suites prove the contract through the command boundary. This

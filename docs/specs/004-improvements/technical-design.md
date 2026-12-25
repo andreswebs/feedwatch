@@ -172,9 +172,12 @@ type FetchResult struct {
 
 type FeedError struct {
     // existing fields unchanged
-    RetryAfter time.Duration // rate-limit hint on a 429; 0 when none
+    RetryAfter time.Duration // rate-limit hint on a rate-limit response; 0 when none
     Remedy     string        // instance-level hint; overrides the class hint
 }
+
+// RateLimited reports a 429, or a 403 with RetryAfter set.
+func (e *FeedError) RateLimited() bool
 
 // internal/fetch
 func WithHeaders(hs core.HeaderSet) Option
@@ -189,6 +192,11 @@ func retryDecision(status int, wait, backoff, remaining time.Duration) (delay ti
   when it does not, returning the error with `RetryAfter` set instead of
   sleeping until the deadline (1.8); with no hint, retry after the fixed
   backoff like any transient failure (1.9).
+- On a 403, set `RetryAfter` only when the response has `RateLimit.Exhausted`
+  and a positive `RateLimit.Wait`. That makes the error a rate-limit response
+  for `FeedError.RateLimited`, the one predicate the lane runner, the lifecycle,
+  and the hints consult, and it lets a caller-supplied `Fetcher` report the same
+  condition. A 403 is never retried within the invocation (1.10).
 - Honor the configured attempt count, where 1 means a single attempt (4.8).
 - Populate `FetchResult.RateLimit` on success so the lane runner can apply the
   no-requests-remaining rule (1.6).
@@ -199,6 +207,9 @@ text/xml;q=0.9, */*;q=0.8` (6.3). The trailing wildcard keeps `discover`,
 - Send the configured user agent verbatim (6.2), unless the resolved header
   set carries a `User-Agent` for the request host.
 - Set `Remedy` on 401 and 403 errors from the hint function.
+- Delete the `Referer` that `net/http` sets on a redirected request, in the
+  redirect hook, on every path through it (8.16). The header transport runs
+  below the hook, so a configured `Referer` is still sent.
 
 ### Header set
 
@@ -245,7 +256,8 @@ header-entry = name ":" OWS value OWS
 host-entry   = host "=" header-entry
 name         = 1*tchar                    ; RFC 9110 token
 host         = 1*( any char except "=" )  ; split at the first "="
-value        = *( VCHAR / SP / HTAB )     ; no CR or LF
+value        = *( VCHAR / obs-text / SP / HTAB ) ; no control character, so no CR or LF;
+                                           ; obs-text admits UTF-8
 ```
 
 **Responsibilities**:
@@ -351,7 +363,7 @@ func VerdictFor(res core.FetchResult, err *core.FeedError) Verdict
   requests (4.7), and run groups concurrently under an errgroup limited to
   `Concurrency` (5.5).
 - `VerdictFor`, exported because `check` calls it from the root package,
-  returns a cooldown when the error is an HTTP 429 (2.1), with
+  returns a cooldown when the error is a rate-limit response (2.1), with
   `Wait` from `RetryAfter`, or when the result has `RateLimit.Exhausted` and a
   positive `RateLimit.Wait` (2.2).
 - After a cooldown verdict, stop visiting that lane and return every remaining
@@ -362,7 +374,8 @@ func VerdictFor(res core.FetchResult, err *core.FeedError) Verdict
   whether the poll was due-only, named, or forced (2.11). State dies with the
   call, so nothing carries into the next invocation (2.12). In the `daemon`
   package, one scheduled poll is one invocation.
-- Emit one `site_cooldown` warning per lane placed in a cooldown, with details
+- Emit one `site_cooldown` warning per lane whose cooldown deferred at least one
+  feed, and none for a lane where nothing was left to defer, with details
   `site`, `deferred` (count), and `wait_seconds` when known (2.9).
 
 ### Lifecycle
@@ -386,7 +399,7 @@ func RecordDeferred(ctx context.Context, s store.Store, clk core.Clock, url stri
 
 **Responsibilities**:
 
-- Route an outcome whose error is HTTP 429 to `RecordRateLimited` instead of
+- Route an outcome whose error is a rate-limit response to `RecordRateLimited` instead of
   `RecordFailure`. It writes the last error and its time (3.1), leaves the
   failure count untouched (3.2), and never calls `SetStatus` (3.3, 10.7).
 - `rateLimitedNextDue` returns `now + min(wait, maxBackoff)` when a hint
@@ -454,7 +467,8 @@ func RemediationHint(status int, nextDue *time.Time) string
 - 401: the feed requires credentials; set them with `--host-header` or
   `FEEDWATCH_HOST_HEADERS` (7.2).
 - 403: the host may be rejecting this client; try `--user-agent` or a
-  `--host-header` (7.3).
+  `--host-header` (7.3). A 403 that is a rate-limit response takes the 429 text
+  instead, in the envelope and in `Remedy`.
 - 429: the host is rate limiting; the feed is next due at the given RFC 3339
   time; raise `--per-host-delay` (7.4). When `nextDue` is nil, as in `check`,
   the due-time sentence is omitted.
@@ -509,6 +523,15 @@ func DefaultUserAgent() string // "feedwatch/<version> (+https://github.com/andr
   flag entries. Both flags are verbatim flags, since header values contain
   commas (11.6); see [Repeatable flag values](#repeatable-flag-values).
 - A header parse or validation failure is returned as a usage-category error.
+- Classify the framework's error for an unusable environment value, a parse
+  failure or a rejected choice, as `core.ErrConfig` with a message naming the
+  variable (4.13). The framework reports it outside `OnUsageError`, so it
+  reaches the boundary unclassified today.
+- Reject leftover positional arguments in one place that wraps every
+  subcommand's action, before the action opens the store or reads its input
+  (12.1). The message names the first leftover, and when that begins with `-` it
+  says to write flags before the `-` argument (12.2). Commands with a variadic
+  argument have no leftovers (12.3).
 - `Defaults()` sets `UserAgent` to `DefaultUserAgent()`, built from
   `version.Current()`, the same value `--version` reports (6.1). `New` fills
   an empty `Config.UserAgent` with the same function, so an embedding program
@@ -804,7 +827,7 @@ See the Header set component for the types.
 - A name is a non-empty RFC 9110 token; an entry without a colon, with an
   empty name, or with CR or LF in its value is rejected (8.10).
 - `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`,
-  `If-None-Match`, and `If-Modified-Since` are rejected at either scope,
+  `Accept-Encoding`, `If-None-Match`, and `If-Modified-Since` are rejected at either scope,
   compared case-insensitively (8.10).
 - `Authorization`, `Cookie`, and `Proxy-Authorization` are rejected in
   `Global` (8.9).
@@ -852,6 +875,9 @@ type Feed struct {
 - A `feedwatch-local` outline is written without `xmlUrl` (9.24).
 - On import, `feedwatchId` must be an absolute URI and must not identify an
   existing fetched feed (9.27).
+- On import, a label equal to the entry's own address (`xmlUrl`, or
+  `feedwatchId` for a local outline) yields no alias (9.28). `export` writes
+  that label for a feed without an alias, because OPML requires one.
 - An outline of any other type keeps the existing rule: `xmlUrl` must be an
   absolute http or https URL (10.6).
 
@@ -1035,9 +1061,27 @@ threshold, or a non-positive backoff ceiling (4.10).
 store or network access; exit code 78.
 **Recovery**: The caller corrects the flag or environment variable.
 
+### Unusable environment value
+
+**Condition**: An environment variable that sets a global flag holds a value of
+the wrong type or outside the allowed set (4.13).
+**Response**: A configuration error naming the variable, exit code 78, before
+any store or network access.
+**Recovery**: The caller corrects or unsets the variable.
+
+### Unexpected argument
+
+**Condition**: Positional arguments remain after a command has taken its own
+(12.1).
+**Response**: A usage error naming the first one, exit code 64, with nothing
+read, stored, or requested. A leftover that looks like a flag adds the advice to
+write flags first (12.2).
+**Recovery**: The caller removes the argument or moves the flag.
+
 ### Blocked or throttled feed
 
-**Condition**: A fetch ends in HTTP 401 (7.2), 403 (7.3), or 429 (7.4).
+**Condition**: A fetch ends in HTTP 401 (7.2), 403 (7.3), or a rate-limit
+response (7.4).
 **Response**: The failure keeps its category, status, and message and gains
 the matching hint.
 **Recovery**: The agent applies the named setting. Any other failure carries
