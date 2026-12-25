@@ -1,1 +1,1 @@
-{"schema_version":1,"ok":true,"feeds":[{"url":"http://feedserver/feed.xml","alias":"example","tags":[],"status":"active","failures":0}]}
+{"schema_version":1,"ok":true,"feeds":[{"url":"http://feedserver/feed.xml","alias":"example","tags":[],"source":"http","status":"active","failures":0,"rate_limited":0}]}

@@ -1,6 +1,6 @@
 ---
 id: fee-fm92
-status: open
+status: closed
 deps: [fee-w4yo]
 links: []
 created: 2026-12-24T21:43:15Z
@@ -82,3 +82,15 @@ review, and record the changed file count in the close note.
 - `make build` is green, goldens regenerated and reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:25:32Z**
+
+Done. Both keys are always present in `FeedView`, so they appear in `list`,
+`enable`, and `disable`; the text table gains SOURCE and RATE LIMITED columns.
+An empty stored source renders as `http`. No learnings entry: nothing
+non-obvious came up.
+
+Goldens changed: 5 (`lifecycle/list.stdout`; `schema/` list, enable, disable,
+all).

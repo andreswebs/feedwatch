@@ -412,8 +412,8 @@ func equalStrings(a, b []string) bool {
 // reflection migration changed no meaning, save the one documented tightening
 // (import's failed element gains required xmlUrl/reason).
 func TestOutputSchemaContractPreserved(t *testing.T) {
-	feedViewProps := []string{"url", "alias", "interval", "tags", "status", "failures", "last_error"}
-	feedViewReq := []string{"url", "status", "failures", "tags"}
+	feedViewProps := []string{"url", "alias", "interval", "tags", "source", "status", "failures", "rate_limited", "last_error"}
+	feedViewReq := []string{"url", "source", "status", "failures", "rate_limited", "tags"}
 
 	// head is the schema_version/ok pair that opens every envelope; it is
 	// required and appears at the top level of each reflected result.

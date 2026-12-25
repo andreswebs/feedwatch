@@ -1,6 +1,7 @@
 package feedwatch
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -54,15 +55,20 @@ func (r ListResult) MarshalJSON() ([]byte, error) {
 // optional alias, lane tags, lifecycle status, consecutive failure count, and
 // last error. Tags are part of the contract rather than an optional extra, so
 // the key is always present and an agent never has to tell "no tags" apart from
-// a binary that predates them.
+// a binary that predates them. Source is "http" for a fetched feed and "local"
+// for one whose documents the caller supplies. RateLimited counts consecutive
+// rate-limit responses, which are not failures and leave the status active, so
+// it is the only sign of a feed being throttled.
 type FeedView struct {
-	URL       string   `json:"url"`
-	Alias     string   `json:"alias,omitempty"`
-	Interval  string   `json:"interval,omitempty"`
-	Tags      []string `json:"tags"`
-	Status    string   `json:"status"`
-	Failures  int      `json:"failures"`
-	LastError string   `json:"last_error,omitempty"`
+	URL         string   `json:"url"`
+	Alias       string   `json:"alias,omitempty"`
+	Interval    string   `json:"interval,omitempty"`
+	Tags        []string `json:"tags"`
+	Source      string   `json:"source"`
+	Status      string   `json:"status"`
+	Failures    int      `json:"failures"`
+	RateLimited int      `json:"rate_limited"`
+	LastError   string   `json:"last_error,omitempty"`
 }
 
 // MarshalJSON coalesces tags so it always serializes as [] rather than null.
@@ -79,15 +85,18 @@ func (v FeedView) MarshalJSON() ([]byte, error) {
 
 // feedView projects a stored feed onto its agent-facing view. A zero interval
 // means "use the configured default" and is reported as absent rather than as a
-// literal zero duration.
+// literal zero duration. An empty source comes from a store that predates the
+// field, where every feed is fetched.
 func feedView(f core.Feed) FeedView {
 	v := FeedView{
-		URL:       f.URL,
-		Alias:     f.Alias,
-		Tags:      f.Tags,
-		Status:    string(f.Status),
-		Failures:  f.FailureCount,
-		LastError: f.LastError,
+		URL:         f.URL,
+		Alias:       f.Alias,
+		Tags:        f.Tags,
+		Source:      string(cmp.Or(f.Source, core.SourceHTTP)),
+		Status:      string(f.Status),
+		Failures:    f.FailureCount,
+		RateLimited: f.RateLimitCount,
+		LastError:   f.LastError,
 	}
 	if f.Interval > 0 {
 		v.Interval = f.Interval.String()
@@ -96,7 +105,7 @@ func feedView(f core.Feed) FeedView {
 }
 
 // List reports the subscriptions the request selects with their status, alias,
-// tags, failure count, and last error. An empty store, or a lane no feed
+// tags, source, failure and rate-limit counts, and last error. An empty store, or a lane no feed
 // carries, yields an empty list rather than an error.
 func (a *App) List(ctx context.Context, req ListRequest) (ListResult, error) {
 	filter, err := req.filter()
@@ -127,13 +136,13 @@ func (a *App) List(ctx context.Context, req ListRequest) (ListResult, error) {
 // color is needed to convey meaning.
 func (r ListResult) RenderText(w io.Writer, _ bool) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(tw, "URL\tALIAS\tINTERVAL\tTAGS\tSTATUS\tFAILURES\tLAST ERROR"); err != nil {
+	if _, err := fmt.Fprintln(tw, "URL\tALIAS\tINTERVAL\tTAGS\tSOURCE\tSTATUS\tFAILURES\tRATE LIMITED\tLAST ERROR"); err != nil {
 		return err
 	}
 	for _, f := range r.Feeds {
-		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\t%s\n",
+		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%s\n",
 			f.URL, dashIfEmpty(f.Alias), dashIfEmpty(f.Interval), dashIfEmpty(strings.Join(f.Tags, ", ")),
-			f.Status, f.Failures, dashIfEmpty(f.LastError)); err != nil {
+			f.Source, f.Status, f.Failures, f.RateLimited, dashIfEmpty(f.LastError)); err != nil {
 			return err
 		}
 	}

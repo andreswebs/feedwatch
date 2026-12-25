@@ -208,3 +208,53 @@ func TestListRejectsInvalidTagSelection(t *testing.T) {
 		})
 	}
 }
+
+func TestListReportsSourceAndRateLimits(t *testing.T) {
+	ctx := context.Background()
+	st := testsupport.NewInMemoryStore(fixedTestTime)
+	const calm, throttled, local = "https://a.example/feed", "https://b.example/feed", "https://c.example/feed"
+	for _, f := range []core.Feed{{URL: calm}, {URL: throttled}, {URL: local, Source: core.SourceLocal}} {
+		if _, err := st.AddFeed(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 3 {
+		if _, err := st.RecordRateLimited(ctx, throttled, "429", fixedTestTime(), fixedTestTime()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app, err := feedwatch.New(feedwatch.Defaults(), feedwatch.WithStore(st))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := app.List(ctx, feedwatch.ListRequest{})
+	if err != nil || len(res.Feeds) != 3 {
+		t.Fatalf("List = %+v, %v, want three feeds", res, err)
+	}
+
+	for i, want := range []string{
+		`"source":"http","status":"active","failures":0,"rate_limited":0`,
+		`"source":"http","status":"active","failures":0,"rate_limited":3`,
+		`"source":"local","status":"active","failures":0,"rate_limited":0`,
+	} {
+		raw, err := json.Marshal(res.Feeds[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("feed %d = %s, want it to contain %s", i, raw, want)
+		}
+	}
+
+	var text strings.Builder
+	if err := res.RenderText(&text, false); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(text.String(), "\n")
+	if h := strings.Fields(lines[0]); !strings.Contains(lines[0], "RATE LIMITED") || h[4] != "SOURCE" {
+		t.Errorf("header = %q, want SOURCE and RATE LIMITED columns", lines[0])
+	}
+	if got := strings.Join(strings.Fields(lines[2]), " "); got != throttled+" - - - http active 0 3 429" {
+		t.Errorf("row = %q", got)
+	}
+}
