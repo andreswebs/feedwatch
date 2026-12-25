@@ -3536,3 +3536,13 @@ one.
   `ingest <feed> < /dev/null` is a usage error (64) rather than a parse failure.
 - The `errors` inventory is masked in `schema/all.stdout`, so a new sentinel shows
   up there only through `exit_codes`; `TestSchemaErrorInventory` pins the rest.
+
+## fee-2zq2: local feeds in OPML
+
+- A `feedwatch-local` outline with an `xmlUrl` but no `feedwatchId` is invalid
+  rather than falling back to the address, which would turn a local feed into a
+  fetched one.
+- A feed with no alias is exported with its address as the outline label, and
+  `import` takes the label as the alias. So a feed without an alias gains one on
+  the round trip. That was already true of fetched feeds and local feeds follow
+  the same rule.

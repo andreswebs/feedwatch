@@ -1,6 +1,6 @@
 ---
 id: fee-2zq2
-status: open
+status: closed
 deps: [fee-w4yo]
 links: []
 created: 2026-12-24T21:43:15Z
@@ -185,3 +185,18 @@ is a fetched feed, and both new attributes are `omitempty`. If it changed, an
 - `make build` is green.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:31:56Z**
+
+Done. `internal/opml` has `Feed.Local`; `export.go` and `import.go` map it to and
+from `core.Feed.Source`. The evidence checks still held before the change.
+
+`opml/export.stdout` is unchanged. An outline typed `feedwatch-local` with an
+`xmlUrl` but no `feedwatchId` is a failed entry, never a fetched feed.
+
+For the next person: a feed with no alias comes back with its address as alias,
+as fetched feeds always did, because the outline label becomes the alias.
+`fee-ep6c` must state in the changelog that an older feedwatch silently ignores
+these outlines.

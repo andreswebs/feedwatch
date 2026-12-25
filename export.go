@@ -39,7 +39,9 @@ type ExportResult struct {
 // Export renders the selected subscriptions as an OPML 2.0 document. Each feed
 // becomes a type="rss" outline whose label is its alias when set and its URL
 // otherwise, carrying its tags in the standard category attribute, so both
-// identity and lane round-trip through Import. The library performs no
+// identity and lane round-trip through Import. A local feed becomes a
+// type="feedwatch-local" outline with its identifier in feedwatchId and no xmlUrl,
+// since there is no address another reader could subscribe to. The library performs no
 // filesystem I/O: where the document lands is the frontend's decision.
 func (a *App) Export(ctx context.Context, req ExportRequest) (ExportResult, error) {
 	filter, err := req.filter()
@@ -57,7 +59,12 @@ func (a *App) Export(ctx context.Context, req ExportRequest) (ExportResult, erro
 
 	outlines := make([]opml.Feed, 0, len(feeds))
 	for _, f := range feeds {
-		outlines = append(outlines, opml.Feed{XMLURL: f.URL, Title: exportTitle(f), Tags: f.Tags})
+		outlines = append(outlines, opml.Feed{
+			XMLURL: f.URL,
+			Title:  exportTitle(f),
+			Tags:   f.Tags,
+			Local:  f.Source == core.SourceLocal,
+		})
 	}
 
 	var doc strings.Builder

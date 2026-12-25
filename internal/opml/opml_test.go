@@ -1,6 +1,7 @@
 package opml_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -309,5 +310,55 @@ func TestWriteTagsRoundTrip(t *testing.T) {
 	}
 	if got, want := strings.Join(feeds[0].Tags, "|"), "agents|ai"; got != want {
 		t.Errorf("tags = %q, want %q", got, want)
+	}
+}
+
+// TestWriteLocalFeed covers a local feed's outline: it is typed as feedwatch's
+// own, carries its identifier in feedwatchId, and has no xmlUrl at all, so no
+// other reader tries to subscribe to an address that serves no feed.
+func TestWriteLocalFeed(t *testing.T) {
+	want := opml.Feed{XMLURL: "https://example.org/source", Title: "source", Tags: []string{"ai", "news"}, Local: true}
+
+	var buf strings.Builder
+	if err := opml.Write(&buf, []opml.Feed{want}); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	out := buf.String()
+	for _, attr := range []string{`type="feedwatch-local"`, `feedwatchId="https://example.org/source"`} {
+		if !strings.Contains(out, attr) {
+			t.Errorf("output missing %s:\n%s", attr, out)
+		}
+	}
+	if strings.Contains(out, "xmlUrl") {
+		t.Errorf("a local outline must carry no xmlUrl:\n%s", out)
+	}
+
+	feeds, invalid, err := opml.Parse(strings.NewReader(out))
+	if err != nil {
+		t.Fatalf("Parse of emitted OPML: %v", err)
+	}
+	if len(invalid) != 0 || !reflect.DeepEqual(feeds, []opml.Feed{want}) {
+		t.Errorf("parsed = %+v (invalid %+v), want %+v", feeds, invalid, want)
+	}
+}
+
+// TestParseLocalOutline covers the hand-written edges: an address beside the
+// identifier is ignored, and an outline with no identifier is reported even when
+// it carries an address, since subscribing to that would change the feed's kind.
+func TestParseLocalOutline(t *testing.T) {
+	doc := `<opml version="2.0"><body>
+    <outline type="feedwatch-local" text="Both" feedwatchId="urn:example:both" xmlUrl="https://x.example/feed.xml"/>
+    <outline type="feedwatch-local" text="None" xmlUrl="https://y.example/feed.xml"/>
+  </body></opml>`
+
+	feeds, invalid, err := opml.Parse(strings.NewReader(doc))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if want := []opml.Feed{{XMLURL: "urn:example:both", Title: "Both", Local: true}}; !reflect.DeepEqual(feeds, want) {
+		t.Errorf("feeds = %+v, want %+v", feeds, want)
+	}
+	if len(invalid) != 1 || invalid[0].Title != "None" || !strings.Contains(invalid[0].Reason, "feedwatchId") {
+		t.Errorf("invalid = %+v, want None with a reason naming feedwatchId", invalid)
 	}
 }

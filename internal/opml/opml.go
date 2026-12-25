@@ -7,10 +7,17 @@ import (
 	"strings"
 )
 
+// typeLocal is the outline type of a feed whose documents are supplied by a
+// caller rather than fetched. It is feedwatch's own, so other readers have no
+// reason to act on it.
+const typeLocal = "feedwatch-local"
+
 // Feed is a feed subscription extracted from an OPML outline.
 type Feed struct {
 	// XMLURL is the resolved feed URL, taken from the xmlUrl attribute and
-	// falling back to the non-standard url attribute.
+	// falling back to the non-standard url attribute. For a Local feed it is the
+	// feed's identifier, carried by the feedwatchId attribute instead: an xmlUrl
+	// would invite other readers to subscribe to an address that serves no feed.
 	XMLURL string
 	// Title is the display label, taken from the text attribute and falling back
 	// to title. It may be empty.
@@ -20,9 +27,11 @@ type Feed struct {
 	// so a plain join needs no escaping. Slash-delimited hierarchy is not
 	// interpreted: a tag containing a slash is one tag.
 	Tags []string
+	// Local marks a feed read from, and written as, a feedwatch-local outline.
+	Local bool
 }
 
-// Invalid is a feed-like outline that carried no usable URL. It is reported
+// Invalid is a feed-like outline that carried no usable URL or identifier. It is reported
 // separately so a single bad entry never fails the whole import.
 type Invalid struct {
 	Title  string
@@ -41,13 +50,14 @@ type body struct {
 }
 
 type outline struct {
-	Text     string    `xml:"text,attr"`
-	Title    string    `xml:"title,attr"`
-	Type     string    `xml:"type,attr"`
-	XMLURL   string    `xml:"xmlUrl,attr"`
-	URL      string    `xml:"url,attr"`
-	Category string    `xml:"category,attr"`
-	Outlines []outline `xml:"outline"`
+	Text        string    `xml:"text,attr"`
+	Title       string    `xml:"title,attr"`
+	Type        string    `xml:"type,attr"`
+	XMLURL      string    `xml:"xmlUrl,attr"`
+	URL         string    `xml:"url,attr"`
+	Category    string    `xml:"category,attr"`
+	FeedwatchID string    `xml:"feedwatchId,attr"`
+	Outlines    []outline `xml:"outline"`
 }
 
 // Parse reads an OPML 2.0 document and walks its outlines recursively, returning
@@ -70,9 +80,16 @@ func walk(outlines []outline, feeds *[]Feed, invalid *[]Invalid) {
 		url := firstNonEmpty(o.XMLURL, o.URL)
 		title := firstNonEmpty(o.Text, o.Title)
 
-		if url != "" {
+		switch {
+		case strings.EqualFold(o.Type, typeLocal):
+			if o.FeedwatchID == "" {
+				*invalid = append(*invalid, Invalid{Title: title, Reason: "outline declares a local feed but has no feedwatchId"})
+				break
+			}
+			*feeds = append(*feeds, Feed{XMLURL: o.FeedwatchID, Title: title, Tags: splitCategory(o.Category), Local: true})
+		case url != "":
 			*feeds = append(*feeds, Feed{XMLURL: url, Title: title, Tags: splitCategory(o.Category)})
-		} else if isFeedType(o.Type) {
+		case isFeedType(o.Type):
 			*invalid = append(*invalid, Invalid{Title: title, Reason: "outline declares a feed type but has no xmlUrl or url"})
 		}
 
@@ -133,17 +150,19 @@ type exportOutline struct {
 	Type   string `xml:"type,attr"`
 	Text   string `xml:"text,attr"`
 	Title  string `xml:"title,attr"`
-	XMLURL string `xml:"xmlUrl,attr"`
+	XMLURL string `xml:"xmlUrl,attr,omitempty"`
 	// Category follows XMLURL because encoding/xml emits attributes in field
 	// order, and omitempty keeps an untagged feed's outline byte-identical to
 	// what feedwatch emitted before tags existed.
-	Category string `xml:"category,attr,omitempty"`
+	Category    string `xml:"category,attr,omitempty"`
+	FeedwatchID string `xml:"feedwatchId,attr,omitempty"`
 }
 
 // Write serializes feeds as a valid OPML 2.0 document, one type="rss" outline
 // per feed carrying its xmlUrl, its Title as both text and title, and its tags
-// as a comma-joined category attribute omitted entirely when there are none. The
-// output round-trips through Parse. encoding/xml handles attribute escaping, so titles
+// as a comma-joined category attribute omitted entirely when there are none. A
+// Local feed is written as a type="feedwatch-local" outline instead, with its
+// identifier in feedwatchId and no xmlUrl. The output round-trips through Parse. encoding/xml handles attribute escaping, so titles
 // and URLs bearing XML metacharacters stay well-formed.
 func Write(w io.Writer, feeds []Feed) error {
 	doc := exportDoc{
@@ -152,13 +171,17 @@ func Write(w io.Writer, feeds []Feed) error {
 		Body:    exportBody{Outlines: make([]exportOutline, 0, len(feeds))},
 	}
 	for _, f := range feeds {
-		doc.Body.Outlines = append(doc.Body.Outlines, exportOutline{
+		o := exportOutline{
 			Type:     "rss",
 			Text:     f.Title,
 			Title:    f.Title,
 			XMLURL:   f.XMLURL,
 			Category: strings.Join(f.Tags, ","),
-		})
+		}
+		if f.Local {
+			o.Type, o.XMLURL, o.FeedwatchID = typeLocal, "", f.XMLURL
+		}
+		doc.Body.Outlines = append(doc.Body.Outlines, o)
 	}
 
 	if _, err := io.WriteString(w, xml.Header); err != nil {

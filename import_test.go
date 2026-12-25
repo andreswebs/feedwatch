@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -343,4 +344,116 @@ func storedTags(t *testing.T, st interface {
 	}
 	t.Fatalf("feed %s is not subscribed", url)
 	return nil
+}
+
+// TestLocalFeedRoundTrips covers a backup holding both kinds of feed: imported
+// into a fresh store with validation on, each comes back with its kind, alias,
+// and tags, and the local identifier is never requested. A second import of the
+// same document skips both.
+func TestLocalFeedRoundTrips(t *testing.T) {
+	const fetched, local = "https://a.example/feed.xml", "https://example.org/source"
+	ctx := context.Background()
+	source, srcStore, _ := newTestApp(t)
+	want := []core.Feed{
+		{URL: fetched, Alias: "alpha", Tags: []string{"ai"}, Source: core.SourceHTTP},
+		{URL: local, Alias: "source", Tags: []string{"agents", "news"}, Source: core.SourceLocal},
+	}
+	for _, f := range want {
+		if _, err := srcStore.AddFeed(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exported, err := source.Export(ctx, feedwatch.ExportRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	target, dstStore, fetcher, parser := newNetworkApp(t)
+	registerFeed(fetcher, parser, fetched, "Alpha")
+	req := feedwatch.ImportRequest{OPML: []byte(exported.OPML), Validate: true}
+	res, err := target.Import(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Added != 2 || res.Skipped != 0 || len(res.Failed) != 0 {
+		t.Fatalf("added/skipped/failed = %d/%d/%v, want 2/0/none", res.Added, res.Skipped, res.Failed)
+	}
+	for _, w := range want {
+		got, err := dstStore.GetFeed(ctx, w.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Source != w.Source || got.Alias != w.Alias || !slices.Equal(got.Tags, w.Tags) {
+			t.Errorf("feed %s = %s %q %v, want %s %q %v", w.URL, got.Source, got.Alias, got.Tags, w.Source, w.Alias, w.Tags)
+		}
+	}
+
+	res, err = target.Import(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Added != 0 || res.Skipped != 2 || len(res.Failed) != 0 {
+		t.Errorf("second import added/skipped/failed = %d/%d/%v, want 0/2/none", res.Added, res.Skipped, res.Failed)
+	}
+	if n := len(fetcher.Requests(local)); n != 0 {
+		t.Errorf("the local identifier was requested %d times, want none", n)
+	}
+}
+
+// TestImportLocalOutlineRules covers each per-entry verdict on one document: the
+// kind of an existing feed never changes, a local identifier may use any scheme
+// but must be a URI, and an ordinary outline still needs an http(s) address.
+func TestImportLocalOutlineRules(t *testing.T) {
+	const fetched, local = "https://a.example/feed.xml", "https://example.org/source"
+	ctx := context.Background()
+	app, st, _ := newTestApp(t)
+	for _, f := range []core.Feed{{URL: fetched, Source: core.SourceHTTP}, {URL: local, Source: core.SourceLocal}} {
+		if _, err := st.AddFeed(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	doc := `<opml version="2.0"><body>
+    <outline type="feedwatch-local" text="Taken" feedwatchId="` + fetched + `"/>
+    <outline type="feedwatch-local" text="Bad" feedwatchId="not a uri"/>
+    <outline type="feedwatch-local" text="Missing"/>
+    <outline type="rss" text="Same" xmlUrl="` + local + `"/>
+    <outline type="rss" text="File" xmlUrl="file:///x"/>
+    <outline type="feedwatch-local" text="Notes" feedwatchId="urn:example:notes"/>
+  </body></opml>`
+
+	res, err := app.Import(ctx, feedwatch.ImportRequest{OPML: []byte(doc)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Added != 1 || res.Skipped != 1 {
+		t.Errorf("added/skipped = %d/%d, want 1/1", res.Added, res.Skipped)
+	}
+	failed := map[string]string{}
+	for _, f := range res.Failed {
+		failed[f.XMLURL] = f.Reason
+	}
+	for id, reason := range map[string]string{
+		fetched:     "already subscribed as a fetched feed",
+		"not a uri": "feedwatchId is not an absolute URI",
+		"":          "no feedwatchId",
+		"file:///x": "not an absolute http(s) URL",
+	} {
+		if !strings.Contains(failed[id], reason) {
+			t.Errorf("failed[%q] = %q, want it to contain %q", id, failed[id], reason)
+		}
+	}
+	if len(res.Failed) != 4 {
+		t.Errorf("failed = %+v, want 4 entries", res.Failed)
+	}
+	for id, want := range map[string]core.FeedSource{
+		fetched: core.SourceHTTP, local: core.SourceLocal, "urn:example:notes": core.SourceLocal,
+	} {
+		got, err := st.GetFeed(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Source != want {
+			t.Errorf("feed %s source = %s, want %s", id, got.Source, want)
+		}
+	}
 }
