@@ -18,6 +18,8 @@ var envelopeCases = []struct {
 }{
 	{"feedwatch.MigrateStatus", feedwatch.MigrateStatus{}, nil},
 	{"feedwatch.MigrateApplied", feedwatch.MigrateApplied{}, nil},
+	{"feedwatch.IngestResult", feedwatch.IngestResult{}, []string{"items"}},
+	{"feedwatch.ProjectedIngestResult", feedwatch.ProjectedIngestResult{}, []string{"items"}},
 	{"feedwatch.PollResult", feedwatch.PollResult{}, []string{"items", "failures", "renamed", "deferrals"}},
 	{"feedwatch.ProjectedPollResult", feedwatch.ProjectedPollResult{}, []string{"items", "failures", "renamed", "deferrals"}},
 	{"feedwatch.CheckResult", feedwatch.CheckResult{}, []string{"failures", "deferrals"}},

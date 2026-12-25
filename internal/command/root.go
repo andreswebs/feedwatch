@@ -106,6 +106,7 @@ func (d Deps) commands() []*cliv3.Command {
 		d.tagCommand(),
 		d.tagsCommand(),
 		d.itemsCommand(),
+		d.ingestCommand(),
 		d.pruneCommand(),
 		d.discoverCommand(),
 		d.importCommand(),

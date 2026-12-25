@@ -223,3 +223,7 @@ For `fee-29lh`: a failing reader returns the read error wrapped with `%w` and no
 sentinel, so the command must classify it as an I/O error itself.
 
 Goldens changed: `schema/all.stdout` (new `errors` entry).
+
+**2026-12-25T11:30:00Z**
+
+Correction: no golden changed for this ticket. `schema/all.stdout` masks the `errors` inventory, so the new sentinel does not appear in it.

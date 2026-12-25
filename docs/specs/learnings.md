@@ -3526,3 +3526,13 @@ one.
   feed is refused.
 - The base URL passed to the parser is `--base-url` or nothing, never the local
   feed's identifier, which would otherwise surface as an item's `base_url`.
+
+## fee-29lh: ingest command
+
+- Exit 74 belongs to `ingest` alone. The conformance tests assumed every failure
+  code is in every table; `singleCommandCodes` now names the exceptions, and the
+  tests also fail if another table declares such a code.
+- The terminal check is `os.ModeCharDevice`, which the null device matches too, so
+  `ingest <feed> < /dev/null` is a usage error (64) rather than a parse failure.
+- The `errors` inventory is masked in `schema/all.stdout`, so a new sentinel shows
+  up there only through `exit_codes`; `TestSchemaErrorInventory` pins the rest.

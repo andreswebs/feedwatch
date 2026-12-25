@@ -1,6 +1,6 @@
 ---
 id: fee-29lh
-status: open
+status: closed
 deps: [fee-biyl]
 links: []
 created: 2026-12-24T21:43:15Z
@@ -157,3 +157,20 @@ files in the close note.
 - `make build` is green, goldens regenerated and reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:30:06Z**
+
+Done. `internal/command/ingest.go`, `core.ErrIO` (exit 74), and an `ingest`
+exit-code table.
+
+Edges: the null device on standard input counts as a terminal and exits 64; a
+read error from standard input mid-stream exits 74, as a file's does; a directory
+given to `--file` exits 74. The request is validated before the source is opened.
+
+`import` still reports an unopenable file as a usage error, on purpose.
+
+Goldens: new `help/ingest`, `schema/ingest`, `ingest/{create,again,list}`,
+`err/ingest_not_a_feed`, `err/ingest_missing_file`; changed `help/root` and
+`schema/all`.

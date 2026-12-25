@@ -29,8 +29,9 @@ func registryFor(name string) cmdMeta {
 
 // failureExitCodes is the shared whole-invocation failure table of ADR 0001
 // (docs/adr/0001-exit-code-taxonomy.md): the BSD sysexits.h classes feedwatch
-// can actually produce. Store I/O is routed through the store-unavailable class
-// (69), so there is no separate EX_IOERR (74) class to declare.
+// can actually produce from any command. Store I/O is routed through the
+// store-unavailable class (69); EX_IOERR (74) is declared by ingest alone, the one
+// command that reports an unreadable input file with it.
 func failureExitCodes() map[string]string {
 	return map[string]string{
 		"64": "usage error: the CLI surface was misused (EX_USAGE)",
@@ -71,6 +72,16 @@ func checkExitCodes() map[string]string {
 	return codes
 }
 
+// ingestExitCodes adds the input failures of ingest: 65 also covers a document
+// that is not a feed, and 74 an unreadable source.
+func ingestExitCodes() map[string]string {
+	codes := failureExitCodes()
+	codes["0"] = "document recorded"
+	codes["65"] = "data error: the document is not a feed, or the stored schema is newer than this binary supports (EX_DATAERR)"
+	codes["74"] = "input/output error: the document could not be read (EX_IOERR)"
+	return codes
+}
+
 // schemaRegistry maps each command to its exit codes and output JSON Schema.
 // The flag and argument halves of a command's contract are introspected from
 // the live tree; only these two fields are hand-maintained here.
@@ -91,6 +102,7 @@ var schemaRegistry = map[string]cmdMeta{
 	"tag":      {exitCodes: defaultExitCodes(), output: jsonschema.Reflect(feedwatch.TagResult{})},
 	"tags":     {exitCodes: defaultExitCodes(), output: jsonschema.Reflect(feedwatch.TagsResult{})},
 	"items":    {exitCodes: defaultExitCodes(), output: jsonschema.Reflect(feedwatch.ItemsResult{})},
+	"ingest":   {exitCodes: ingestExitCodes(), output: jsonschema.Reflect(feedwatch.IngestResult{})},
 	"prune":    {exitCodes: defaultExitCodes(), output: jsonschema.Reflect(feedwatch.PruneResult{})},
 	"discover": {exitCodes: defaultExitCodes(), output: jsonschema.Reflect(feedwatch.DiscoverResult{})},
 	"import":   {exitCodes: defaultExitCodes(), output: jsonschema.Reflect(feedwatch.ImportResult{})},

@@ -204,7 +204,7 @@ func (h goldenHarness) normalize(b []byte) []byte {
 // not declare fails the suite.
 func declaredExitCodes() map[string]bool {
 	union := map[string]bool{}
-	for _, tbl := range []map[string]string{defaultExitCodes(), pollExitCodes(), checkExitCodes()} {
+	for _, tbl := range []map[string]string{defaultExitCodes(), pollExitCodes(), checkExitCodes(), ingestExitCodes()} {
 		for code := range tbl {
 			union[code] = true
 		}

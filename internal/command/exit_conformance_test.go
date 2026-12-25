@@ -10,6 +10,10 @@ import (
 	"github.com/andreswebs/feedwatch/internal/terr"
 )
 
+// singleCommandCodes are the failure codes only one command can produce, by the
+// name of that command. Every other failure code belongs to every table.
+var singleCommandCodes = map[string]string{"74": "ingest"}
+
 // TestExitCodeTablesCoverExitCodeFor is the ADR 0001 conformance guard: every
 // whole-invocation failure code that output.ExitCodeFor can return must be
 // declared as data in each command's exit-code table. Prose alone is not
@@ -22,6 +26,7 @@ func TestExitCodeTablesCoverExitCodeFor(t *testing.T) {
 		core.ErrUsage,
 		core.ErrSchemaTooNew,
 		core.ErrDataInvalid,
+		core.ErrIO,
 		core.ErrStoreUnavailable,
 		core.ErrConfig,
 		&core.FeedError{Category: core.CatUsage},
@@ -46,16 +51,24 @@ func TestExitCodeTablesCoverExitCodeFor(t *testing.T) {
 	}
 
 	// Every command's declared table must be a superset of the produced failure
-	// codes. defaultExitCodes underlies every non-poll command; the poll and
-	// check tables extend it with result sub-codes.
+	// codes, less those that only another command produces. defaultExitCodes
+	// underlies every command without a table of its own.
 	tables := map[string]map[string]string{
 		"default": defaultExitCodes(),
 		"poll":    pollExitCodes(),
 		"check":   checkExitCodes(),
+		"ingest":  ingestExitCodes(),
 	}
 	for name, table := range tables {
 		for code := range produced {
-			if _, ok := table[code]; !ok {
+			_, declared := table[code]
+			if only, ok := singleCommandCodes[code]; ok && only != name {
+				if declared {
+					t.Errorf("%s table declares %q, which only %s produces", name, code, only)
+				}
+				continue
+			}
+			if !declared {
 				t.Errorf("%s table missing failure code %q that ExitCodeFor produces: %v", name, code, table)
 			}
 		}
@@ -88,13 +101,17 @@ func TestRegisteredCodesDeclaredInTables(t *testing.T) {
 		t.Fatal("terr.All() is empty; the error registry should carry the coded sentinels")
 	}
 
-	// defaultExitCodes underlies every command; poll and check only extend it
-	// with result sub-codes, so a code declared in default is declared everywhere.
+	// defaultExitCodes underlies every command; the other tables only extend it,
+	// so a code declared in default is declared everywhere.
 	def := defaultExitCodes()
 	for _, e := range registered {
 		code := strconv.Itoa(e.ExitCode())
-		if _, ok := def[code]; !ok {
-			t.Errorf("registered error %q maps to exit %s, not declared in the command tables: %v", e.Code(), code, def)
+		table := def
+		if only, ok := singleCommandCodes[code]; ok {
+			table = registryFor(only).exitCodes
+		}
+		if _, ok := table[code]; !ok {
+			t.Errorf("registered error %q maps to exit %s, not declared in the command tables: %v", e.Code(), code, table)
 		}
 	}
 }

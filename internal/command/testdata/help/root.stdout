@@ -16,6 +16,7 @@ COMMANDS:
    tag       read or edit the tags on a subscription
    tags      list every tag in use with the number of feeds carrying it
    items     query stored item history with filters, ordering, and pagination
+   ingest    record a feed document from stdin or a file against a local feed
    prune     trim stored item history by age and/or per-feed count, preserving dedup
    discover  list candidate feeds autodiscovered or probed from a URL (read-only)
    import    add subscriptions from an OPML outline read from a file or stdin

@@ -131,6 +131,11 @@ var (
 	ErrStoreUnavailable = terr.New("store_unavailable", 69,
 		"check the store path or connection string and its permissions",
 		"store unavailable")
+	// ErrIO marks a failure to read an input the caller named: exit 74 (EX_IOERR).
+	// Store I/O is ErrStoreUnavailable instead.
+	ErrIO = terr.New("io_error", 74,
+		"check that the input file exists and is readable",
+		"input/output error")
 	// ErrConfig marks an invalid configuration: exit 78 (EX_CONFIG), the
 	// sysexits.h class for a configuration error.
 	ErrConfig = terr.New("config_error", 78,

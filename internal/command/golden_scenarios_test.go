@@ -154,6 +154,19 @@ func TestGoldenPolitenessConfigErrors(t *testing.T) {
 	h.run("err/config_max_backoff", 78, "--max-backoff", "0s", "list")
 }
 
+// TestGoldenIngest covers a local feed fed twice from a document, then the two
+// failures ingest adds: a document that is not a feed (65) and a file that cannot
+// be read (74).
+func TestGoldenIngest(t *testing.T) {
+	h := newGoldenHarness(t, "")
+	doc := filepath.Join("testdata", "ingest", "document.xml")
+	h.run("ingest/create", 0, "ingest", "urn:example:notes", "--create", "--alias", "notes", "--tag", "lane", "--file", doc)
+	h.run("ingest/again", 0, "ingest", "notes", "--file", doc)
+	h.run("ingest/list", 0, "list")
+	h.run("err/ingest_not_a_feed", 65, "ingest", "notes", "--file", "golden_scenarios_test.go")
+	h.run("err/ingest_missing_file", 74, "ingest", "notes", "--file", "absent.xml")
+}
+
 // TestGoldenStoreUnavailable covers exit 69 (EX_UNAVAILABLE): a --db whose parent
 // directory does not exist cannot be opened, so the store-unavailable failure
 // maps to 69 with the error envelope on stderr and empty stdout. The bad path is
@@ -270,12 +283,13 @@ func TestGoldenExitCodeConformance(t *testing.T) {
 	// scenarios themselves run in the sibling tests above; this map is the
 	// coverage ledger, and it must name a scenario for every declared code.
 	exercised := map[string]string{
-		"0":  "version, lifecycle/*, migrate_status, discover, opml/*, auto_disable/poll_after",
+		"0":  "version, lifecycle/*, migrate_status, discover, opml/*, auto_disable/poll_after, ingest/create",
 		"2":  "all_failed/poll, auto_disable/poll",
 		"3":  "partial/poll",
 		"64": "err/usage_bad_flag",
-		"65": "err/schema_too_new",
+		"65": "err/schema_too_new, err/ingest_not_a_feed",
 		"69": "err/store_unavailable",
+		"74": "err/ingest_missing_file",
 		"78": "err/config_concurrency",
 	}
 	const uncoveredInternal = "70"

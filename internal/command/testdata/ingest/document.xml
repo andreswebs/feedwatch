@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Notes</title>
+  <id>urn:example:notes</id>
+  <updated>2026-06-28T12:30:00Z</updated>
+  <entry>
+    <id>urn:example:notes:1</id>
+    <title>First note</title>
+    <link href="https://example.test/notes/1"/>
+    <updated>2026-06-27T10:00:00Z</updated>
+    <published>2026-06-27T10:00:00Z</published>
+    <summary>The first note.</summary>
+  </entry>
+</feed>
