@@ -435,7 +435,7 @@ func TestOutputSchemaContractPreserved(t *testing.T) {
 		"tag":      {withHead("url", "tags", "added", "removed"), withHead("url", "tags", "added", "removed")},
 		"tags":     {withHead("tags"), withHead("tags")},
 		"items":    {withHead("items", "omitted_no_date"), withHead("items")},
-		"poll":     {withHead("polled", "succeeded", "failed", "skipped", "fetched", "new_items", "deduped", "items", "failures", "renamed"), withHead("polled", "succeeded", "failed", "skipped", "fetched", "new_items", "deduped", "items", "failures", "renamed")},
+		"poll":     {withHead("polled", "succeeded", "failed", "skipped", "fetched", "new_items", "deduped", "items", "failures", "renamed", "deferred", "deferrals"), withHead("polled", "succeeded", "failed", "skipped", "fetched", "new_items", "deduped", "items", "failures", "renamed", "deferred", "deferrals")},
 		"discover": {withHead("candidates"), withHead("candidates")},
 		"import":   {withHead("added", "skipped", "failed"), withHead("added", "skipped", "failed")},
 	}

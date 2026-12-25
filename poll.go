@@ -3,6 +3,7 @@ package feedwatch
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/andreswebs/feedwatch/core"
 	"github.com/andreswebs/feedwatch/internal/poll"
@@ -51,13 +52,23 @@ func (r PollRequest) filter() (core.ListFilter, error) {
 }
 
 // PollFailure is one failed feed in the poll envelope: the feed URL, its error
-// category, the HTTP status when the category is http (omitted otherwise), and
-// the bare human detail of the failure (always present).
+// category, the HTTP status when applicable, and a human message. Hint names the
+// setting to change when the failure has a specific remedy. RetryAfter is set
+// for a feed refused by rate limiting: the seconds until it is next due.
 type PollFailure struct {
-	FeedURL  string        `json:"feed_url"`
-	Category core.Category `json:"category"`
-	Status   int           `json:"status,omitempty"`
-	Message  string        `json:"message"`
+	FeedURL    string        `json:"feed_url"`
+	Category   core.Category `json:"category"`
+	Status     int           `json:"status,omitempty"`
+	Message    string        `json:"message"`
+	Hint       string        `json:"hint,omitempty"`
+	RetryAfter int           `json:"retry_after,omitempty"`
+}
+
+// PollDeferral is one feed that was due but not requested, because its site had
+// refused an earlier request of the same poll, and when it is next due.
+type PollDeferral struct {
+	FeedURL string    `json:"feed_url"`
+	NextDue time.Time `json:"next_due"`
 }
 
 // PollResult is the poll result envelope: how many feeds were polled, succeeded,
@@ -67,7 +78,9 @@ type PollFailure struct {
 // entry per failed feed, and one entry per feed renamed by a permanent redirect.
 // failures and renamed are always present, empty ([]) when nothing failed or was
 // renamed, so a partial failure or a feed identity change is observable from the
-// result alone.
+// result alone. deferrals, one entry per feed counted by deferred, is present the
+// same way; a deferred feed is in no other count and does not affect the exit
+// code.
 type PollResult struct {
 	Head
 	Polled    int               `json:"polled"`
@@ -80,10 +93,12 @@ type PollResult struct {
 	Items     []core.Item       `json:"items"`
 	Failures  []PollFailure     `json:"failures"`
 	Renamed   []core.FeedRename `json:"renamed"`
+	Deferred  int               `json:"deferred"`
+	Deferrals []PollDeferral    `json:"deferrals"`
 }
 
-// MarshalJSON coalesces the owned collections so items, failures, and renamed
-// always serialize as [] rather than null.
+// MarshalJSON coalesces the owned collections so items, failures, renamed,
+// and deferrals always serialize as [] rather than null.
 func (r PollResult) MarshalJSON() ([]byte, error) {
 	type alias PollResult
 	a := alias(r)
@@ -95,6 +110,9 @@ func (r PollResult) MarshalJSON() ([]byte, error) {
 	}
 	if a.Renamed == nil {
 		a.Renamed = []core.FeedRename{}
+	}
+	if a.Deferrals == nil {
+		a.Deferrals = []PollDeferral{}
 	}
 	return json.Marshal(a)
 }
@@ -109,7 +127,7 @@ func (r PollRequest) Envelope(res PollResult) any {
 }
 
 // Project narrows the reported items to the requested fields, leaving every
-// count, failure, and rename untouched. The always-on feed_url identity field is
+// count, failure, rename, and deferral untouched. The always-on feed_url identity field is
 // emitted regardless of whether it was requested.
 func (r PollResult) Project(fields []string) ProjectedPollResult {
 	return ProjectedPollResult{
@@ -124,6 +142,8 @@ func (r PollResult) Project(fields []string) ProjectedPollResult {
 		Items:     projectItems(r.Items, fields),
 		Failures:  r.Failures,
 		Renamed:   r.Renamed,
+		Deferred:  r.Deferred,
+		Deferrals: r.Deferrals,
 	}
 }
 
@@ -142,10 +162,12 @@ type ProjectedPollResult struct {
 	Items     []map[string]any  `json:"items" jsonschema:"opaque"`
 	Failures  []PollFailure     `json:"failures"`
 	Renamed   []core.FeedRename `json:"renamed"`
+	Deferred  int               `json:"deferred"`
+	Deferrals []PollDeferral    `json:"deferrals"`
 }
 
-// MarshalJSON coalesces the owned collections so items, failures, and renamed
-// always serialize as [] rather than null.
+// MarshalJSON coalesces the owned collections so items, failures, renamed,
+// and deferrals always serialize as [] rather than null.
 func (r ProjectedPollResult) MarshalJSON() ([]byte, error) {
 	type alias ProjectedPollResult
 	a := alias(r)
@@ -157,6 +179,9 @@ func (r ProjectedPollResult) MarshalJSON() ([]byte, error) {
 	}
 	if a.Renamed == nil {
 		a.Renamed = []core.FeedRename{}
+	}
+	if a.Deferrals == nil {
+		a.Deferrals = []PollDeferral{}
 	}
 	return json.Marshal(a)
 }
@@ -219,21 +244,20 @@ func (a *App) Poll(ctx context.Context, req PollRequest) (PollResult, error) {
 		// Nothing was persisted, so there is no truthful envelope to hand back.
 		return PollResult{}, err
 	}
-	return shapePollResult(result, feedErrs), err
+	return shapePollResult(result, feedErrs, a.clock()), err
 }
 
 // shapePollResult builds the result envelope from a poll outcome and its
 // per-feed errors, shared by the success and mid-persist-failure paths so they
 // cannot drift.
-func shapePollResult(result poll.Result, feedErrs []*core.FeedError) PollResult {
+func shapePollResult(result poll.Result, feedErrs []*core.FeedError, now time.Time) PollResult {
 	failures := make([]PollFailure, 0, len(feedErrs))
 	for _, fe := range feedErrs {
-		failures = append(failures, PollFailure{
-			FeedURL:  fe.FeedURL,
-			Category: fe.Category,
-			Status:   fe.Status,
-			Message:  fe.Detail(),
-		})
+		failures = append(failures, shapePollFailure(fe, result.RetryAt, now))
+	}
+	deferrals := make([]PollDeferral, 0, len(result.Deferrals))
+	for _, d := range result.Deferrals {
+		deferrals = append(deferrals, PollDeferral{FeedURL: d.FeedURL, NextDue: d.NextDue})
 	}
 
 	return PollResult{
@@ -248,5 +272,31 @@ func shapePollResult(result poll.Result, feedErrs []*core.FeedError) PollResult 
 		Items:     result.Items,
 		Failures:  failures,
 		Renamed:   result.Renamed,
+		Deferred:  len(deferrals),
+		Deferrals: deferrals,
 	}
+}
+
+// shapePollFailure renders one feed's failure. The hint is derived from the
+// status first, so it is present with a caller-supplied Fetcher too, and can
+// state when a rate-limited feed is next due.
+func shapePollFailure(fe *core.FeedError, retryAt map[string]time.Time, now time.Time) PollFailure {
+	f := PollFailure{
+		FeedURL:  fe.FeedURL,
+		Category: fe.Category,
+		Status:   fe.Status,
+		Message:  fe.Detail(),
+	}
+	var nextDue *time.Time
+	if at, ok := retryAt[fe.FeedURL]; ok {
+		nextDue = &at
+		f.RetryAfter = max(1, int(poll.WaitSeconds(at.Sub(now))))
+	}
+	if fe.Category == core.CatHTTP {
+		f.Hint = core.RemediationHint(fe.Status, nextDue)
+	}
+	if f.Hint == "" {
+		f.Hint = fe.Remedy
+	}
+	return f
 }

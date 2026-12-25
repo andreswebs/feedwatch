@@ -1,6 +1,6 @@
 ---
 id: fee-xhf5
-status: open
+status: closed
 deps: [fee-4hr9]
 links: []
 created: 2026-12-24T21:43:15Z
@@ -159,3 +159,20 @@ with `-update`, review, and record the changed file count in the close note.
 - `make build` is green, goldens regenerated and reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:24:02Z**
+
+Done. `deferred` and `deferrals` are on both poll envelopes; failures carry
+`hint` and `retry_after`; `add` copies a fetch error's `Remedy` onto its usage
+error, so the specific hint reaches stderr.
+
+`skippedCount` was left as it is: it already subtracts the selected feeds,
+deferred ones included.
+
+Goldens changed: 9 (7 poll scenario envelopes, `schema/poll.stdout`,
+`schema/all.stdout`), each only gaining the new keys.
+
+For `fee-9ayl`: `shapePollFailure` in `poll.go` shows the hint rule to share.
+`poll.WaitSeconds` is exported for rounding.

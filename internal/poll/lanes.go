@@ -120,7 +120,7 @@ func warnCooldown(warn WarnFunc, l *lane) {
 	}
 	details := map[string]any{"site": l.site, "deferred": len(l.deferred)}
 	if l.wait > 0 {
-		details["wait_seconds"] = waitSeconds(l.wait)
+		details["wait_seconds"] = WaitSeconds(l.wait)
 	}
 	warn(
 		"site_cooldown",
@@ -130,8 +130,8 @@ func warnCooldown(warn WarnFunc, l *lane) {
 	)
 }
 
-// waitSeconds rounds up, so a caller sleeping that long never wakes early.
-func waitSeconds(d time.Duration) int64 {
+// WaitSeconds expresses a wait in whole seconds, rounding up, so a caller sleeping that long never wakes early.
+func WaitSeconds(d time.Duration) int64 {
 	s := int64(d / time.Second)
 	if d%time.Second > 0 {
 		s++

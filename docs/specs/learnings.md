@@ -3486,3 +3486,14 @@ one.
 - Deferrals are recorded after all outcomes. If a store write fails before or
   during that step, the result lists only the deferrals already written, and the
   rest simply stay due.
+
+## fee-xhf5: poll envelope
+
+- `skippedCount` needed no change: its last argument is the number of feeds
+  selected, not fetched, so a deferred feed was already outside the skipped
+  count. A test pins it.
+- A failure's hint is derived from the HTTP status before falling back to the
+  error's own `Remedy`, so a caller-supplied `Fetcher` that knows nothing about
+  remedies still produces hints, and a 429 hint can state the due time.
+- `retry_after` rounds up and is at least 1 for a rate-limited feed, since
+  `omitempty` would drop a zero.

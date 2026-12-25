@@ -117,11 +117,18 @@ func isAbsoluteHTTPURL(raw string) bool {
 func validateParsesAsFeed(ctx context.Context, f Fetcher, p Parser, feedURL string) error {
 	res, err := f.Fetch(ctx, core.FetchRequest{URL: feedURL})
 	if err != nil {
+		// The wrapper is a usage error, whose class hint would hide the setting
+		// that fixes the fetch.
+		var remedy string
+		if fe, ok := errors.AsType[*core.FeedError](err); ok {
+			remedy = fe.Remedy
+		}
 		return &core.FeedError{
 			FeedURL:  feedURL,
 			Category: core.CatUsage,
 			Message:  "could not fetch " + feedURL + " to validate it as a feed",
 			Err:      err,
+			Remedy:   remedy,
 		}
 	}
 	if _, err := p.Parse(ctx, res.Body, feedURL); err != nil {
