@@ -3433,3 +3433,17 @@ one.
   hook; that already held for `FEEDWATCH_CONCURRENCY` and is pinned by a test.
 - `Config.Validate` runs before the store opens, and the goldens prove it by
   pointing `--db` at a missing directory: an earlier open would exit 69.
+
+## fee-t1ek: repeatable flags with a declared value kind
+
+- Every `[]string` flag field declares `values:"list"` (comma splits, blanks
+  trimmed) or `values:"verbatim"` (nothing changes the value). A missing tag
+  panics when the command tree is built, so a new field cannot pick the
+  framework's splitting by accident.
+- The framework trims whitespace around a joined `--flag=value` argument before
+  any flag sees it, but passes a separate value argument untouched. The frontend
+  therefore rewrites the joined spelling of verbatim flags into two arguments.
+  The rewrite does not track which arguments are values: another flag's value
+  that itself reads `--feed=x` would be split too.
+- `cmd.StringSlice` reads a verbatim flag as well: it only asserts that the
+  stored value is a `[]string`, so no second reader is needed.

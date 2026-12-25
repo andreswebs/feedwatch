@@ -301,6 +301,8 @@ func flagSchema(f cliv3.Flag) FlagSchema {
 		if len(v.Value) > 0 {
 			fs.Default = v.Value
 		}
+	case *verbatimFlag:
+		fs.Type = "stringSlice"
 	default:
 		if dg, ok := f.(cliv3.DocGenerationFlag); ok {
 			fs.Type = dg.TypeName()

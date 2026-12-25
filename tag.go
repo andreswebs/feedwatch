@@ -16,9 +16,9 @@ import (
 // invocation; Set and Clear are each exclusive with everything else.
 type TagRequest struct {
 	Ref    string   `arg:"ref"`
-	Add    []string `flag:"add" usage:"tag to add (repeatable); idempotent"`
-	Remove []string `flag:"remove" usage:"tag to remove (repeatable); removing an absent tag is a no-op"`
-	Set    []string `flag:"set" usage:"replace the feed's tags with exactly these"`
+	Add    []string `flag:"add" values:"list" usage:"tag to add (repeatable); idempotent"`
+	Remove []string `flag:"remove" values:"list" usage:"tag to remove (repeatable); removing an absent tag is a no-op"`
+	Set    []string `flag:"set" values:"list" usage:"replace the feed's tags with exactly these"`
 	Clear  bool     `flag:"clear" usage:"remove every tag from the feed"`
 }
 

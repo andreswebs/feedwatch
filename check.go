@@ -17,7 +17,7 @@ import (
 // selection rules so the two commands answer "which feeds" identically.
 type CheckRequest struct {
 	Feeds []string `arg:"feed" variadic:"true"`
-	Tags  []string `flag:"tag" usage:"check only feeds carrying this tag (repeatable); cannot be combined with named feeds"`
+	Tags  []string `flag:"tag" values:"list" usage:"check only feeds carrying this tag (repeatable); cannot be combined with named feeds"`
 	Match string   `flag:"match" default:"all" usage:"multi-tag semantics: 'all' (default) or 'any'"`
 }
 

@@ -30,8 +30,8 @@ import (
 // struct tag cannot do because it is a compile-time constant; a frontend appends
 // the enumeration from core.ItemFieldNames itself.
 type ItemsRequest struct {
-	Feeds     []string `flag:"feed" usage:"feed url or alias to query (repeatable); all feeds when omitted"`
-	Tags      []string `flag:"tag" usage:"tag to filter by (repeatable); all feeds when omitted"`
+	Feeds     []string `flag:"feed" values:"verbatim" usage:"feed url or alias to query (repeatable); all feeds when omitted"`
+	Tags      []string `flag:"tag" values:"list" usage:"tag to filter by (repeatable); all feeds when omitted"`
 	Match     string   `flag:"match" default:"all" usage:"multi-tag semantics: 'all' (default) or 'any'"`
 	Since     string   `flag:"since" usage:"lower time bound: RFC3339 or relative such as 24h or 7d"`
 	Until     string   `flag:"until" usage:"upper time bound: RFC3339 or relative such as 24h or 7d"`
@@ -40,7 +40,7 @@ type ItemsRequest struct {
 	Order     string   `flag:"order" default:"published desc" usage:"sort: 'published|fetched asc|desc'"`
 	TimeField string   `flag:"time-field" default:"published" usage:"axis for --since/--until: 'published' or 'fetched'"`
 	Contains  string   `flag:"contains" usage:"substring matched over title and content"`
-	Fields    []string `flag:"fields" usage:"project to a subset of item fields; full item when omitted"`
+	Fields    []string `flag:"fields" values:"list" usage:"project to a subset of item fields; full item when omitted"`
 }
 
 // Validate reports whether the request's field names, time bounds, order, and

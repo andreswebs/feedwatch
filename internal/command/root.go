@@ -34,7 +34,7 @@ func runCustom(ctx context.Context, args []string, deps Deps, customize func(*cl
 	}
 	neutralize(cmd)
 
-	runErr := cmd.Run(ctx, append([]string{rootName}, args...))
+	runErr := cmd.Run(ctx, append([]string{rootName}, separateVerbatimValues(cmd, args)...))
 	r := errRenderer(deps, cmd)
 
 	// A void framework callback (unknown command, unsupported completion shell)

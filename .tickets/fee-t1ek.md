@@ -1,6 +1,6 @@
 ---
 id: fee-t1ek
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-25T00:23:26Z
@@ -172,3 +172,20 @@ the close note.
 - `make build` is green, goldens regenerated and reviewed.
 - Non-obvious decisions are appended to `docs/specs/learnings.md` under this
   ticket's heading.
+
+## Notes
+
+**2026-12-25T11:14:39Z**
+
+Done. `[]string` flag fields: 14 (13 `list`, 1 `verbatim`: `items --feed`), as
+in the evidence. `internal/command/verbatimflag.go` holds `verbatimFlag`; read
+it with `cmd.StringSlice`, no separate reader exists because the framework only
+asserts `[]string`.
+
+Unplanned: the framework trims a joined `--flag=value`, so
+`separateVerbatimValues` in `runCustom` turns the joined spelling of verbatim
+flags into two arguments. The design assumption on Properties 15 and 16 was
+updated. Goldens: none changed.
+
+Next (`fee-qrsb`): declare the header flags as `verbatimFlag` on the root; they
+are picked up by `collectVerbatimNames` without further wiring.

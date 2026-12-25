@@ -1249,9 +1249,11 @@ requirements author and are reflected above and in the amended requirements:
 - A host-scoped entry is compared to the URL authority as written, so an
   entry for `example.com` does not match `example.com:8443`; the caller writes
   the port when the feed URL has one (8.6).
-- Properties 15 and 16 generate values that do not begin with `-` and contain
-  no NUL byte, and pass them in the `--flag=value` form, so that the test
-  exercises value handling and not the framework's option detection (11.4).
+- The framework trims every argument it inspects, so the joined `--flag=value`
+  spelling would lose a value's trailing whitespace. The command frontend
+  passes a verbatim flag's joined value on as its own argument, which the
+  framework takes unaltered (11.4). List flags keep the framework's behavior,
+  so Property 16 is stated over the two-argument spelling.
 - Resolving a `--feed` value that names no feed keeps its current behavior;
   only the splitting changes (11.5).
 - `check` counts only requested feeds in `checked`, so `checked == passed +

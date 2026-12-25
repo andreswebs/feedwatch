@@ -14,7 +14,7 @@ import (
 // than a parallel declaration of it, so a new request field cannot exist without
 // a flag and a renamed one cannot leave a stale flag behind (ADR 0007).
 //
-// Reflection describes shape only. Five tags carry it, and none of them carries
+// Reflection describes shape only. Six tags carry it, and none of them carries
 // semantics: validation stays in each request's Validate method, written in
 // ordinary Go, because encoding rules into tags means inventing a validation
 // mini-language that grows without bound.
@@ -25,10 +25,13 @@ import (
 //	default   compiled-in default, as the string the flag's parser accepts
 //	usage     usage text
 //	variadic  "true" on an arg field that consumes the remaining positionals
+//	values    how a []string flag reads its value: "list" splits it on commas,
+//	          "verbatim" takes each occurrence whole; required on every such flag
 //
-// Every field must carry a flag or an arg tag. A field with neither, and a field
-// whose type is absent from the mapping table below, are programming errors that
-// cannot fail at compile time, so both panic during command-tree construction:
+// Every field must carry a flag or an arg tag. A field with neither, a field
+// whose type is absent from the mapping table below, and a repeatable flag that
+// does not declare its values are programming errors that cannot fail at compile
+// time, so each panics during command-tree construction:
 // every test in the suite builds the tree, which turns the mistake into an
 // immediate, unmissable failure rather than a silently missing flag.
 
@@ -38,7 +41,14 @@ type fieldSpec struct {
 	aliases []string
 	usage   string
 	def     string
+	values  string
 }
+
+// The kinds of repeatable flag, as the values tag spells them.
+const (
+	valuesList     = "list"
+	valuesVerbatim = "verbatim"
+)
 
 // flagKind is one entry of the type mapping: how a Go type becomes a flag and how
 // the parsed value is read back into the field. Construction and binding sit in
@@ -55,7 +65,8 @@ type flagKind struct {
 //	int            IntFlag           cmd.Int
 //	*int           IntFlag           cmd.Int, but only when the flag was given
 //	time.Duration  DurationFlag      cmd.Duration
-//	[]string       StringSliceFlag   cmd.StringSlice
+//	[]string       StringSliceFlag   cmd.StringSlice, when values:"list"
+//	[]string       verbatimFlag      cmd.StringSlice, when values:"verbatim"
 //
 // The pointer entry is the one place where the Go type and the flag type
 // deliberately disagree: a plain flag whose absence leaves the pointer nil is
@@ -119,6 +130,13 @@ var flagKinds = map[reflect.Type]flagKind{
 	},
 	reflect.TypeFor[[]string](): {
 		newFlag: func(s fieldSpec) (cliv3.Flag, error) {
+			if s.values == valuesVerbatim {
+				f := &verbatimFlag{Name: s.name, Aliases: s.aliases, Usage: s.usage}
+				if s.def != "" {
+					f.Value = []string{s.def}
+				}
+				return f, nil
+			}
 			f := &cliv3.StringSliceFlag{Name: s.name, Aliases: s.aliases, Usage: s.usage}
 			if s.def != "" {
 				f.Value = strings.Split(s.def, ",")
@@ -163,11 +181,13 @@ func flagsFor(req any) []cliv3.Flag {
 			panic(fmt.Sprintf("command: %s.%s: unsupported request field type %s; "+
 				"add it to flagKinds in reflectflags.go", t, field.Name, field.Type))
 		}
+		assertValuesTag(t, field)
 		f, err := kind.newFlag(fieldSpec{
 			name:    name,
 			aliases: tagList(field, "alias"),
 			usage:   field.Tag.Get("usage"),
 			def:     field.Tag.Get("default"),
+			values:  field.Tag.Get("values"),
 		})
 		if err != nil {
 			panic(fmt.Sprintf("command: %s.%s: default %q is not a valid %s: %v",
@@ -280,6 +300,22 @@ func assertArgType(t reflect.Type, field reflect.StructField, want reflect.Type)
 	}
 }
 
+// assertValuesTag panics unless a repeatable flag declares whether its value is
+// split, and no other flag does. There is no default: a flag that inherited
+// splitting by accident is the bug the tag exists to prevent.
+func assertValuesTag(t reflect.Type, field reflect.StructField) {
+	values, tagged := field.Tag.Lookup("values")
+	repeatable := field.Type == reflect.TypeFor[[]string]()
+	switch {
+	case repeatable && values != valuesList && values != valuesVerbatim:
+		panic(fmt.Sprintf("command: %s.%s: a []string flag must declare values:%q or values:%q, got %q",
+			t, field.Name, valuesList, valuesVerbatim, values))
+	case !repeatable && tagged:
+		panic(fmt.Sprintf("command: %s.%s: values applies only to a []string flag, not %s",
+			t, field.Name, field.Type))
+	}
+}
+
 // withUsage replaces the usage text of the named projected flag and returns the
 // slice. It is the narrow escape hatch for a usage string that cannot be a struct
 // tag because it is computed at runtime, such as an enumeration of valid values;
@@ -293,6 +329,8 @@ func withUsage(flags []cliv3.Flag, name, usage string) []cliv3.Flag {
 		case *cliv3.StringFlag:
 			v.Usage = usage
 		case *cliv3.StringSliceFlag:
+			v.Usage = usage
+		case *verbatimFlag:
 			v.Usage = usage
 		default:
 			panic(fmt.Sprintf("command: withUsage does not handle flag type %T", f))

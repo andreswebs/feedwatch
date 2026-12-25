@@ -963,3 +963,33 @@ func TestItemsRejectsInvalidTagSelection(t *testing.T) {
 		})
 	}
 }
+
+// TestItemsFeedURLWithComma verifies a feed whose URL contains a comma can be
+// selected, and that a joined pair of URLs is one unknown feed, not two.
+func TestItemsFeedURLWithComma(t *testing.T) {
+	now := pollFixedTime()
+	clk := testsupport.FixedClock(now)
+	st := testsupport.NewInMemoryStore(clk)
+
+	comma, plain := "https://x.example/feed?ids=1,2", "https://y.example/feed.xml"
+	seedItem(t, st, comma, "x1", "X one", now.Add(-time.Hour), now)
+	seedItem(t, st, plain, "y1", "Y one", now.Add(-time.Hour), now)
+
+	res := runItems(t, st, clk, "--feed", comma)
+	if res.code != 0 {
+		t.Fatalf("code = %d, want 0 (stderr=%q)", res.code, res.err)
+	}
+	if env := parseItemsEnvelope(t, res.out); len(env.Items) != 1 || env.Items[0].FeedURL != comma {
+		t.Errorf("items = %+v, want the one item of %q", env.Items, comma)
+	}
+
+	res = runItems(t, st, clk, "--feed", comma, "--feed", plain)
+	if env := parseItemsEnvelope(t, res.out); len(env.Items) != 2 {
+		t.Errorf("repeated --feed returned %d items, want 2", len(env.Items))
+	}
+
+	res = runItems(t, st, clk, "--feed", plain+","+comma)
+	if res.code == 0 && len(parseItemsEnvelope(t, res.out).Items) != 0 {
+		t.Errorf("a joined value selected feeds: %q", res.out)
+	}
+}

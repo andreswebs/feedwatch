@@ -32,7 +32,7 @@ type everyKindRequest struct {
 	Count    int           `flag:"count" usage:"an int"`
 	Optional *int          `flag:"optional" usage:"an optional int"`
 	Wait     time.Duration `flag:"wait" usage:"a duration"`
-	Many     []string      `flag:"many" usage:"a string slice"`
+	Many     []string      `flag:"many" values:"list" usage:"a string slice"`
 }
 
 // taggedRequest exercises the shape tags that are not the field type: exclusion,
