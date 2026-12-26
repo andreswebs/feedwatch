@@ -16,6 +16,15 @@ releases.
 
 - **Dependencies are updated**, among them the bundled SQLite, now 3.54.1.
 
+- **Feeds are read by a new major version of the parser.**
+  - Dates with a named time zone, such as `EST`, are converted correctly, so the
+    stored dates of such items change on the next poll.
+  - An item date that cannot be read is null instead of borrowing another date.
+  - Feeds with control characters, and more date and author formats, are accepted.
+  - A JSON Feed whose `version` is not a jsonfeed.org address is refused.
+  - An item without an identifier may reappear once as new when it has several
+    links, or only relative ones.
+
 - **Breaking (library): `store.Store` gains two methods**, `RecordRateLimited`
   and `Defer`, for feeds that are throttled rather than failing. The contract of
   existing methods changes too: `DueFeeds` returns fetched feeds only, `ListFeeds`

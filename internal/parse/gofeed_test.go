@@ -153,3 +153,69 @@ func TestParseInvalidReturnsParseErr(t *testing.T) {
 		t.Errorf("feed_url = %q", fe.FeedURL)
 	}
 }
+
+func TestParseAtomPublishedFallsBackToUpdated(t *testing.T) {
+	const doc = `<feed xmlns="http://www.w3.org/2005/Atom"><title>T</title>
+<entry><id>a</id><updated>2026-01-02T03:04:05Z</updated></entry>
+<entry><id>b</id><updated>2026-01-02T03:04:05Z</updated><published>2026-01-01T00:00:00Z</published></entry>
+</feed>`
+	pf, err := parse.New().Parse(context.Background(), []byte(doc), "https://atom.example/")
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	want := []time.Time{
+		time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+		time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
+	for i, w := range want {
+		if got := pf.Items[i].PublishedAt; got == nil || !got.Equal(w) {
+			t.Errorf("item %d published_at = %v, want %v", i, got, w)
+		}
+	}
+}
+
+func TestParseRDFItemIsIdentifiedByLink(t *testing.T) {
+	const doc = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/">
+<channel rdf:about="https://rdf.example/"><title>T</title><link>https://rdf.example/</link></channel>
+<item rdf:about="https://rdf.example/id/1"><title>One</title><link>https://rdf.example/1?from=rss</link></item>
+<item rdf:about="https://rdf.example/id/2"><title>Two</title><link>https://rdf.example/2</link><guid>g2</guid></item>
+</rdf:RDF>`
+	pf, err := parse.New().Parse(context.Background(), []byte(doc), "https://rdf.example/feed")
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	for i, want := range []string{"https://rdf.example/1?from=rss", "g2"} {
+		if got := parse.DedupKey(pf.Items[i]); got != want {
+			t.Errorf("item %d dedup key = %q, want %q", i, got, want)
+		}
+	}
+}
+
+func TestParseMislabeledRSSKeepsNonPermalinkGUID(t *testing.T) {
+	const doc = `<rss version="1.0"><channel><title>T</title>
+<item><title>One</title><link>https://rss.example/1</link><guid isPermaLink="false">g1</guid></item>
+</channel></rss>`
+	pf, err := parse.New().Parse(context.Background(), []byte(doc), "https://rss.example/feed")
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if got := parse.DedupKey(pf.Items[0]); got != "g1" {
+		t.Errorf("dedup key = %q, want g1", got)
+	}
+}
+
+// A null where JSON Feed wants an object used to panic, which took a whole poll
+// run down with it.
+func TestParseJSONFeedNullsDoNotPanic(t *testing.T) {
+	for _, items := range []string{
+		`[null]`,
+		`[{"id":"1","authors":[null]}]`,
+		`[{"id":"1","attachments":[null]}]`,
+	} {
+		doc := `{"version":"https://jsonfeed.org/version/1.1","title":"T","items":` + items + `}`
+		_, err := parse.New().Parse(context.Background(), []byte(doc), "https://json.example/feed")
+		if fe := (*core.FeedError)(nil); err != nil && !errors.As(err, &fe) {
+			t.Errorf("%s: err = %v, want a *core.FeedError", items, err)
+		}
+	}
+}

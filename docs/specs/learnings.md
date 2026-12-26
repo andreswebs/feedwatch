@@ -3642,3 +3642,17 @@ one.
 - urfave/cli 3.12 and later keep the whitespace of a joined `--flag=value`, so
   verbatim flags no longer need their arguments rewritten before the parse. The
   property test for verbatim values guards this.
+
+## gofeed v2
+
+- v2 is a separate module path, so update checks on the v1 path never offer it.
+- The upstream migration guide leaves out two changes that no earlier test caught.
+  v2 does not fill an Atom entry's published date from `updated`, and it reads an
+  RDF item's `rdf:about` as its identifier. `restoreV1Semantics` undoes both:
+  the first would remove dates from stored items, the second would make items
+  stored under their link reappear as new.
+- `feed.RSS()` gives access to the RSS fields when parsing with `WithKeepSource`,
+  so `<ttl>` needs no second parse. One parser is shared by concurrent polls. This
+  replaces the notes on `<ttl>` under fee-e487 and on a parser per call.
+- v2 limits a document to 32 MiB by default. The limit is off because the body has
+  already been read when it reaches the parser.

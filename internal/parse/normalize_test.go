@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/andreswebs/feedwatch/internal/parse"
-	"github.com/mmcdole/gofeed"
-	ext "github.com/mmcdole/gofeed/extensions"
+	"github.com/mmcdole/gofeed/v2"
+	"github.com/mmcdole/gofeed/v2/ext"
 )
 
 func TestNormalizeContentFallback(t *testing.T) {
@@ -40,7 +40,7 @@ func TestNormalizeDates(t *testing.T) {
 	// A parsed non-UTC date is normalized to UTC.
 	loc := time.FixedZone("PST", -8*3600)
 	pub := time.Date(2026, 6, 27, 2, 0, 0, 0, loc)
-	got := parse.Normalize(parse.RawItem{Item: &gofeed.Item{PublishedParsed: &pub}}, "", "u", "")
+	got := parse.Normalize(parse.RawItem{Item: &gofeed.Item{Published: pub}}, "", "u", "")
 	if got.PublishedAt == nil {
 		t.Fatal("published_at is nil, want a value")
 	}
@@ -52,24 +52,29 @@ func TestNormalizeDates(t *testing.T) {
 	}
 }
 
+func itunesSummary(s string) ext.Extensions {
+	return ext.Extensions{{Prefix: "itunes", Name: "summary", Value: s}}
+}
+
 func TestNormalizeAuthorCascade(t *testing.T) {
+	dcCreator := ext.Extensions{{Prefix: "dc", Name: "creator", Value: "DC Creator"}}
 	itemAuthor := &gofeed.Item{
-		Authors:       []*gofeed.Person{{Name: "Item Writer"}},
-		DublinCoreExt: &ext.DublinCoreExtension{Creator: []string{"DC Creator"}},
+		Authors:    []gofeed.Person{{Name: "Item Writer"}},
+		Extensions: dcCreator,
 	}
 	if got := parse.Normalize(parse.RawItem{Item: itemAuthor}, "", "u", "Feed Editor").Author; got != "Item Writer" {
 		t.Errorf("author = %q, want item author to win", got)
 	}
 
 	feedEditor := &gofeed.Item{
-		DublinCoreExt: &ext.DublinCoreExtension{Creator: []string{"DC Creator"}},
+		Extensions: dcCreator,
 	}
 	if got := parse.Normalize(parse.RawItem{Item: feedEditor}, "", "u", "Feed Editor").Author; got != "Feed Editor" {
 		t.Errorf("author = %q, want feed managingEditor", got)
 	}
 
 	dcOnly := &gofeed.Item{
-		DublinCoreExt: &ext.DublinCoreExtension{Creator: []string{"DC Creator"}},
+		Extensions: dcCreator,
 	}
 	if got := parse.Normalize(parse.RawItem{Item: dcOnly}, "", "u", "").Author; got != "DC Creator" {
 		t.Errorf("author = %q, want dc:creator fallback", got)
@@ -103,14 +108,13 @@ func TestNormalizeBaseURL(t *testing.T) {
 }
 
 func TestNormalizeMultipleEnclosures(t *testing.T) {
-	it := &gofeed.Item{Enclosures: []*gofeed.Enclosure{
-		{URL: "https://e/1.mp3", Type: "audio/mpeg", Length: "5768960"},
-		nil,
-		{URL: "https://e/2.pdf", Type: "application/pdf", Length: "not-a-number"},
+	it := &gofeed.Item{Enclosures: []gofeed.Enclosure{
+		{URL: "https://e/1.mp3", Type: "audio/mpeg", Length: 5768960},
+		{URL: "https://e/2.pdf", Type: "application/pdf"},
 	}}
 	got := parse.Normalize(parse.RawItem{Item: it}, "", "u", "").Enclosures
 	if len(got) != 2 {
-		t.Fatalf("enclosures = %d, want 2 (nil dropped)", len(got))
+		t.Fatalf("enclosures = %d, want 2", len(got))
 	}
 	if got[0].Length != 5768960 {
 		t.Errorf("enclosure[0] length = %d, want 5768960", got[0].Length)
@@ -130,7 +134,7 @@ func TestNormalizeContentText(t *testing.T) {
 }
 
 func TestNormalizeSummaryITunesFallback(t *testing.T) {
-	it := &gofeed.Item{ITunesExt: &ext.ITunesItemExtension{Summary: "podcast summary"}}
+	it := &gofeed.Item{Extensions: itunesSummary("podcast summary")}
 	if got := parse.Normalize(parse.RawItem{Item: it}, "", "u", "").Summary; got != "podcast summary" {
 		t.Errorf("summary = %q, want iTunes summary fallback", got)
 	}
@@ -162,7 +166,7 @@ func TestNormalizeSummaryText(t *testing.T) {
 		},
 		{
 			name: "iTunes fallback rendered",
-			item: &gofeed.Item{ITunesExt: &ext.ITunesItemExtension{Summary: "Tom &amp; Jerry"}},
+			item: &gofeed.Item{Extensions: itunesSummary("Tom &amp; Jerry")},
 			want: "Tom & Jerry",
 		},
 		{

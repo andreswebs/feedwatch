@@ -673,7 +673,7 @@ stores nothing, creates no feed, and does not count against the feed:
 
 ```sh
 feedwatch ingest source --file page.html; echo "exit=$?"
-# stderr: {"schema_version":1,"ok":false,"error":{"code":"invalid_feed_document","message":"invalid feed document: Failed to detect feed type",
+# stderr: {"schema_version":1,"ok":false,"error":{"code":"invalid_feed_document","message":"invalid feed document: gofeed: unknown feed format: got HTML document, not a feed",
 #          "hint":"supply a complete RSS, Atom, or JSON Feed document"}}
 # exit=65
 ```

@@ -5,7 +5,9 @@ import (
 	"time"
 
 	"github.com/andreswebs/feedwatch/core"
-	"github.com/mmcdole/gofeed"
+	"github.com/mmcdole/gofeed/v2"
+	"github.com/mmcdole/gofeed/v2/ext/dc"
+	"github.com/mmcdole/gofeed/v2/ext/itunes"
 	"golang.org/x/net/html"
 )
 
@@ -32,13 +34,13 @@ type RawItem struct {
 func Normalize(raw RawItem, feedBase, feedURL, feedAuthor string) core.Item {
 	it := raw.Item
 	out := core.Item{
-		GUID:            it.GUID,
+		GUID:            it.ID,
 		Title:           it.Title,
 		Link:            it.Link,
 		ContentMIMEType: raw.ContentType,
-		Categories:      it.Categories,
-		PublishedAt:     toUTC(it.PublishedParsed),
-		UpdatedAt:       toUTC(it.UpdatedParsed),
+		Categories:      categories(it.Categories),
+		PublishedAt:     toUTC(it.Published),
+		UpdatedAt:       toUTC(it.Updated),
 	}
 
 	out.ContentHTML = it.Content
@@ -48,8 +50,10 @@ func Normalize(raw RawItem, feedBase, feedURL, feedAuthor string) core.Item {
 	out.ContentText = htmlToText(out.ContentHTML)
 
 	out.Summary = it.Description
-	if out.Summary == "" && it.ITunesExt != nil {
-		out.Summary = it.ITunesExt.Summary
+	if out.Summary == "" {
+		if ext, ok := itunes.DecodeItem(it.Extensions); ok {
+			out.Summary = ext.Summary
+		}
 	}
 	out.SummaryText = htmlToText(out.Summary)
 
@@ -58,22 +62,29 @@ func Normalize(raw RawItem, feedBase, feedURL, feedAuthor string) core.Item {
 	out.BaseURL = firstNonEmpty(raw.XMLBase, it.Link, feedBase, feedURL)
 
 	for _, e := range it.Enclosures {
-		if e == nil {
-			continue
-		}
 		out.Enclosures = append(out.Enclosures, core.Enclosure{
 			URL:    e.URL,
 			Type:   e.Type,
-			Length: parseLength(e.Length),
+			Length: e.Length,
 		})
 	}
 	return out
 }
 
-// toUTC normalizes a parsed timestamp to UTC, preserving a nil (unparseable or
-// absent) value so dates are never fabricated.
-func toUTC(t *time.Time) *time.Time {
-	if t == nil {
+// categories flattens the structured categories to their display names, the
+// label when one is declared and the term otherwise.
+func categories(cs []gofeed.Category) []string {
+	var out []string
+	for _, c := range cs {
+		out = append(out, firstNonEmpty(c.Label, c.Term))
+	}
+	return out
+}
+
+// toUTC normalizes a parsed timestamp to UTC, mapping the zero time (an
+// unparseable or absent date) to nil so dates are never fabricated.
+func toUTC(t time.Time) *time.Time {
+	if t.IsZero() {
 		return nil
 	}
 	u := t.UTC()
@@ -82,7 +93,7 @@ func toUTC(t *time.Time) *time.Time {
 
 // itemAuthor returns the entry's own author name, or "" when absent.
 func itemAuthor(it *gofeed.Item) string {
-	if len(it.Authors) > 0 && it.Authors[0] != nil {
+	if len(it.Authors) > 0 {
 		return it.Authors[0].Name
 	}
 	return ""
@@ -91,8 +102,8 @@ func itemAuthor(it *gofeed.Item) string {
 // dcCreator returns the first Dublin Core dc:creator, the last tier of the
 // author cascade, or "" when absent.
 func dcCreator(it *gofeed.Item) string {
-	if it.DublinCoreExt != nil && len(it.DublinCoreExt.Creator) > 0 {
-		return it.DublinCoreExt.Creator[0]
+	if ext, ok := dc.Decode(it.Extensions); ok && len(ext.Creator) > 0 {
+		return ext.Creator[0]
 	}
 	return ""
 }

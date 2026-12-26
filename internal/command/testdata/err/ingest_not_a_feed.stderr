@@ -1,1 +1,1 @@
-{"schema_version":1,"ok":false,"error":{"code":"invalid_feed_document","message":"invalid feed document: Failed to detect feed type","hint":"supply a complete RSS, Atom, or JSON Feed document"}}
+{"schema_version":1,"ok":false,"error":{"code":"invalid_feed_document","message":"invalid feed document: gofeed: unknown feed format","hint":"supply a complete RSS, Atom, or JSON Feed document"}}
