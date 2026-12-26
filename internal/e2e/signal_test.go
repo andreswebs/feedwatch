@@ -58,7 +58,10 @@ func pollInterruptScenario(t *testing.T, sig syscall.Signal, wantExit int) {
 
 	db := filepath.Join(t.TempDir(), "feedwatch.db")
 	fastURL := fast.URL + "/feed.xml"
-	slowURL := slow.URL + "/feed.xml"
+	// Feeds of one host are fetched one at a time, in URL order, so on the same
+	// host the slow feed would block the fast one whenever its random port sorts
+	// first. Another name for the loopback address makes it a separate site.
+	slowURL := strings.Replace(slow.URL, "127.0.0.1", "localhost", 1) + "/feed.xml"
 
 	opml := fmt.Sprintf(`<?xml version="1.0"?><opml version="2.0"><body>`+
 		`<outline type="rss" text="fast" xmlUrl="%s"/>`+
