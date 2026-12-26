@@ -551,9 +551,9 @@ like a success.
 1. IF an invocation carries more positional arguments than the command accepts,
    THEN the system shall fail as a usage error with exit code 64, name the first
    unexpected argument, and do nothing else.
-2. WHEN an unexpected argument begins with `-`, the system shall direct the
-   caller to write flags before the `-` argument that stands for standard input,
-   as in `import --no-validate -`.
+2. The system shall apply a flag written after the `-` argument that stands for
+   standard input, as in `import - --no-validate`, in the same way as one written
+   before it.
 3. The system shall continue to accept any number of feeds on the commands that
    take a list of feeds.
 
@@ -648,7 +648,7 @@ envelopes. `list --tag ai,,news` exits 64.
 | Poll of a throttled site | Remaining feeds of a site are deferred after a rate-limit response instead of being requested.          | Fewer requests and fewer failures reported per run; deferred feeds are reported separately.         |
 | `items --feed`           | A value is one feed, taken whole; `--feed a,b` no longer selects the feeds `a` and `b`.                 | Callers that joined feeds with a comma must repeat the flag; a comma in a feed name now works.      |
 | `schema` flags           | List flags gain a `separator` field.                                                                    | Additive.                                                                                           |
-| Unexpected arguments     | An argument a command does not use is a usage error (64) instead of being ignored.                      | Invocations that carried a stray argument, or flags after `import -`, now fail.                     |
+| Unexpected arguments     | An argument a command does not use is a usage error (64) instead of being ignored.                      | Invocations that carried a stray argument now fail; flags after `import -` now take effect.         |
 | Environment values       | An unusable value in an environment variable exits 78 (`config_error`) instead of 70.                   | Callers that matched on 70 must be updated.                                                         |
 | Redirects                | The previous URL is no longer sent as `Referer`.                                                        | A publisher that requires the automatic `Referer` needs it configured as a header.                  |
 | `import` aliases         | A label equal to the feed's own address no longer becomes its alias.                                    | Feeds restored from an `export` no longer gain an alias equal to their address.                     |

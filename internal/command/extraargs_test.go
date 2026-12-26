@@ -77,21 +77,20 @@ func TestFrameworkCommandsRefuseExtraArguments(t *testing.T) {
 		{"help", "list", "stray"},
 		{"h", "list", "stray"},
 		{"list", "help", "stray"},
-		{"list", "--help", "stray"},
 		{"completion", "bash", "stray"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			wantUnexpected(t, runCLI(t, "1.2.3", append([]string{"feedwatch"}, args...)...), "stray")
 		})
 	}
-	for _, args := range [][]string{{"help"}, {"help", "list"}, {"list", "help"}, {"completion", "bash"}} {
+	for _, args := range [][]string{{"help"}, {"help", "list"}, {"list", "help"}, {"list", "--help", "stray"}, {"completion", "bash"}} {
 		if res := runCLI(t, "1.2.3", append([]string{"feedwatch"}, args...)...); res.code != 0 || res.out == "" {
 			t.Errorf("%v: exit code = %d with %d bytes on stdout, want 0 and some", args, res.code, len(res.out))
 		}
 	}
 }
 
-func TestImportFlagAfterStdinIsRefused(t *testing.T) {
+func TestImportFlagsOnEitherSideOfStdin(t *testing.T) {
 	const doc = `<opml version="2.0"><body><outline type="rss" text="a" xmlUrl="https://a.example/feed.xml"/></body></opml>`
 	stdin := func() *os.File {
 		f, err := os.Open(writeOPML(t, doc))
@@ -101,38 +100,23 @@ func TestImportFlagAfterStdinIsRefused(t *testing.T) {
 		t.Cleanup(func() { _ = f.Close() })
 		return f
 	}
-	st := testsupport.NewInMemoryStore(testsupport.FixedClock(pollFixedTime()))
+	for _, args := range [][]string{{"--no-validate", "-"}, {"-", "--no-validate"}} {
+		st := testsupport.NewInMemoryStore(testsupport.FixedClock(pollFixedTime()))
+		// The feed's host does not exist, so only an unvalidated import adds it.
+		if res := runImport(t, st, stdin(), args...); res.code != 0 {
+			t.Errorf("import %v exit code = %d, want 0\nstderr: %s", args, res.code, res.err)
+		}
+		if feeds, err := st.ListFeeds(t.Context(), core.ListFilter{}); err != nil || len(feeds) != 1 {
+			t.Errorf("import %v: feeds = %v (%v), want one", args, feeds, err)
+		}
+	}
 
-	message := wantUnexpected(t, runImport(t, st, stdin(), "-", "--no-validate"), "--no-validate")
-	if !strings.Contains(message, "import --no-validate -") {
-		t.Errorf("message %q does not show the working flag order", message)
+	st := testsupport.NewInMemoryStore(testsupport.FixedClock(pollFixedTime()))
+	wantUnexpected(t, runImport(t, st, stdin(), "-", "stray"), "stray")
+	if res := runImport(t, st, stdin(), "-", "--bogus"); res.code != 64 {
+		t.Errorf("import - --bogus exit code = %d, want 64", res.code)
 	}
 	if feeds, err := st.ListFeeds(t.Context(), core.ListFilter{}); err != nil || len(feeds) != 0 {
-		t.Errorf("feeds after a refused import = %v (%v), want none", feeds, err)
-	}
-
-	if res := runImport(t, st, stdin(), "--no-validate", "-"); res.code != 0 {
-		t.Errorf("import --no-validate - exit code = %d, want 0\nstderr: %s", res.code, res.err)
-	}
-}
-
-func TestKeepArgsAfterDash(t *testing.T) {
-	root := newRoot(Deps{Version: "1.2.3"}, new(error))
-	for in, want := range map[string]string{
-		"import -":                       "import -- -",
-		"import - --no-validate":         "import -- - --no-validate",
-		"import --no-validate - x":       "import --no-validate -- - x",
-		"--db - import - x":              "--db - import -- - x",
-		"import --db=x - y":              "import --db=x -- - y",
-		"ingest a --alias - --create":    "ingest a --alias - --create",
-		"export -o - --tag -":            "export -o - --tag -",
-		"items --feed - --match any - x": "items --feed - --match any -- - x",
-		"import -- - x":                  "import -- - x",
-		"list -1 - x":                    "list -1 - x",
-		"poll --force a":                 "poll --force a",
-	} {
-		if got := strings.Join(keepArgsAfterDash(root, strings.Fields(in)), " "); got != want {
-			t.Errorf("%q became %q, want %q", in, got, want)
-		}
+		t.Errorf("feeds after refused imports = %v (%v), want none", feeds, err)
 	}
 }

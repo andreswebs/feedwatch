@@ -2,7 +2,6 @@ package command
 
 import (
 	"slices"
-	"strings"
 
 	cliv3 "github.com/urfave/cli/v3"
 )
@@ -47,41 +46,3 @@ func (v *verbatimValue) Get() any { return *v.dst }
 
 // String implements flag.Value. It is empty for the reason ToString is.
 func (*verbatimValue) String() string { return "" }
-
-// separateVerbatimValues rewrites "--flag=value" into "--flag", "value" for each
-// verbatim flag in the tree. The framework trims every argument it inspects, so
-// the joined spelling would lose the value's trailing whitespace; a value given
-// as its own argument is taken as it is. Arguments after "--" are positional and
-// are left alone.
-func separateVerbatimValues(root *cliv3.Command, args []string) []string {
-	names := map[string]bool{}
-	collectVerbatimNames(root, names)
-
-	out := make([]string, 0, len(args))
-	for i, arg := range args {
-		if arg == "--" {
-			return append(out, args[i:]...)
-		}
-		name, value, joined := strings.Cut(arg, "=")
-		if joined && names[name] {
-			out = append(out, name, value)
-			continue
-		}
-		out = append(out, arg)
-	}
-	return out
-}
-
-func collectVerbatimNames(cmd *cliv3.Command, names map[string]bool) {
-	for _, f := range cmd.Flags {
-		if _, ok := f.(*verbatimFlag); !ok {
-			continue
-		}
-		for _, n := range f.Names() {
-			names["--"+n] = true
-		}
-	}
-	for _, sub := range cmd.Commands {
-		collectVerbatimNames(sub, names)
-	}
-}

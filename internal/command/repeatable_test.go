@@ -127,22 +127,6 @@ func TestListFlagSpellingsAgreeOnEveryRequest(t *testing.T) {
 	}
 }
 
-func TestSeparateVerbatimValues(t *testing.T) {
-	root := &cliv3.Command{
-		Flags:    []cliv3.Flag{&verbatimFlag{Name: "whole"}, &cliv3.StringSliceFlag{Name: "list"}},
-		Commands: []*cliv3.Command{{Name: "sub", Flags: []cliv3.Flag{&verbatimFlag{Name: "feed", Aliases: []string{"f2"}}}}},
-	}
-	got := separateVerbatimValues(root, []string{
-		"--whole=a=b ", "--list=x ", "--whole", "c", "sub", "--feed=", "--f2=d", "--", "--feed=positional",
-	})
-	want := []string{
-		"--whole", "a=b ", "--list=x ", "--whole", "c", "sub", "--feed", "", "--f2", "d", "--", "--feed=positional",
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("got  %q\nwant %q", got, want)
-	}
-}
-
 type undeclaredKind struct {
 	Many []string `flag:"many" usage:"no kind"`
 }
@@ -230,8 +214,8 @@ func TestPropertyVerbatimValuesArriveWhole(t *testing.T) {
 				Action: func(_ context.Context, c *cliv3.Command) error { got = c.StringSlice("whole"); return nil },
 			}},
 		}
-		args := separateVerbatimValues(root, slices.Concat(before, []string{"sub"}, after))
-		return root.Run(context.Background(), append([]string{"root"}, args...)) == nil && slices.Equal(got, want)
+		args := slices.Concat([]string{"root"}, before, []string{"sub"}, after)
+		return root.Run(context.Background(), args) == nil && slices.Equal(got, want)
 	}, quickConfig); err != nil {
 		t.Error(err)
 	}

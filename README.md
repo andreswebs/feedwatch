@@ -32,7 +32,7 @@ feedwatch poll        # immediately again: nothing new
 ## Install
 
 feedwatch is a self-contained binary with no runtime dependencies. Build it from
-source with Go 1.26 or newer:
+source with Go 1.27 or newer:
 
 ```sh
 make build            # produces bin/feedwatch-<os>-<arch> for the host platform

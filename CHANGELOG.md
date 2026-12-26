@@ -11,6 +11,11 @@ releases.
 
 ### Changed
 
+- **Breaking (library): Go 1.27.5 or newer is required** to build feedwatch or to
+  import it.
+
+- **Dependencies are updated**, among them the bundled SQLite, now 3.54.1.
+
 - **Breaking (library): `store.Store` gains two methods**, `RecordRateLimited`
   and `Defer`, for feeds that are throttled rather than failing. The contract of
   existing methods changes too: `DueFeeds` returns fetched feeds only, `ListFeeds`
@@ -29,9 +34,16 @@ releases.
   `tag` still accept comma-separated values.
 
 - **Breaking: every command refuses arguments it does not use** (exit 64). They
-  were ignored, so `list extra` ran as `list`, and `import - --no-validate`
-  validated every feed. Write flags before the `-` that stands for standard input:
-  `import --no-validate -`.
+  were ignored, so `list extra` ran as `list`.
+
+- **Flags after a `-` that stands for standard input take effect.** They were
+  ignored, so `import - --no-validate` validated every feed.
+
+- **An explicit empty value for a boolean flag is a usage error** (exit 64).
+  `--quiet=` was accepted and ignored.
+
+- **`--help` after an argument prints the help of the command.**
+  `feedwatch rm example --help` failed with `unknown command "example"`.
 
 - **The default user agent identifies the tool and its version**:
   `feedwatch/<version> (+https://github.com/andreswebs/feedwatch)` instead of

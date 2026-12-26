@@ -3625,3 +3625,20 @@ one.
   would otherwise end the row or shift its columns.
 - `projectedCell` had the same defect as the generic fallback for enclosures and
   for `fetched_at`, the one projected time that is not a pointer.
+
+## Dependency upgrades and Go 1.27
+
+- `modernc.org/libc` stays at the version that the `go.mod` of `modernc.org/sqlite`
+  names, even when a newer one exists. Upstream requires the exact match.
+- The golangci-lint version in both workflows must be built with a Go release at
+  least as new as the `go` line in `go.mod`. An older one refuses to load the
+  configuration, so raising the `go` line means checking that pin too.
+- urfave/cli 3.16 lets `--help` win over leftover arguments, so `list --help stray`
+  prints help. It is accepted rather than worked around: nobody mistakes help for
+  the result of a run. The `help` command still refuses a stray argument.
+- urfave/cli 3.14 and later keep parsing flags after a bare `-` instead of
+  discarding the rest, so `import - --no-validate` works and `keepArgsAfterDash` is
+  gone. This replaces the notes on the bare `-` under fee-tdf9 and fee-d6ob.
+- urfave/cli 3.12 and later keep the whitespace of a joined `--flag=value`, so
+  verbatim flags no longer need their arguments rewritten before the parse. The
+  property test for verbatim values guards this.

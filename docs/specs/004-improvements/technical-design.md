@@ -529,8 +529,8 @@ func DefaultUserAgent() string // "feedwatch/<version> (+https://github.com/andr
   reaches the boundary unclassified today.
 - Reject leftover positional arguments in one place that wraps every
   subcommand's action, before the action opens the store or reads its input
-  (12.1). The message names the first leftover, and when that begins with `-` it
-  says to write flags before the `-` argument (12.2). Commands with a variadic
+  (12.1). The message names the first leftover. Flags after the `-` argument are
+  parsed by the framework like any others (12.2). Commands with a variadic
   argument have no leftovers (12.3).
 - `Defaults()` sets `UserAgent` to `DefaultUserAgent()`, built from
   `version.Current()`, the same value `--version` reports (6.1). `New` fills
@@ -1074,9 +1074,8 @@ any store or network access.
 **Condition**: Positional arguments remain after a command has taken its own
 (12.1).
 **Response**: A usage error naming the first one, exit code 64, with nothing
-read, stored, or requested. A leftover that looks like a flag adds the advice to
-write flags first (12.2).
-**Recovery**: The caller removes the argument or moves the flag.
+read, stored, or requested.
+**Recovery**: The caller removes the argument.
 
 ### Blocked or throttled feed
 
@@ -1293,11 +1292,8 @@ requirements author and are reflected above and in the amended requirements:
 - A host-scoped entry is compared to the URL authority as written, so an
   entry for `example.com` does not match `example.com:8443`; the caller writes
   the port when the feed URL has one (8.6).
-- The framework trims every argument it inspects, so the joined `--flag=value`
-  spelling would lose a value's trailing whitespace. The command frontend
-  passes a verbatim flag's joined value on as its own argument, which the
-  framework takes unaltered (11.4). List flags keep the framework's behavior,
-  so Property 16 is stated over the two-argument spelling.
+- The framework keeps the whitespace of a joined `--flag=value`, so both spellings
+  of a verbatim flag deliver the value byte for byte (11.4).
 - Resolving a `--feed` value that names no feed keeps its current behavior;
   only the splitting changes (11.5).
 - `check` counts only requested feeds in `checked`, so `checked == passed +

@@ -34,7 +34,6 @@ func runCustom(ctx context.Context, args []string, deps Deps, customize func(*cl
 	}
 	neutralize(cmd)
 
-	args = keepArgsAfterDash(cmd, separateVerbatimValues(cmd, args))
 	runErr := cmd.Run(ctx, append([]string{rootName}, args...))
 	r := errRenderer(deps, cmd)
 

@@ -539,7 +539,7 @@ fixture server, and the variables and helper above.
 - **Expected:** six usage errors naming `stray`, each with exit 64, and no store
   file: nothing was opened.
 
-#### TC-ARGS-002: Flags go before the `-` for standard input (P0)
+#### TC-ARGS-002: Flags work on either side of the `-` for standard input (P0)
 
 - **Steps:**
 
@@ -549,8 +549,8 @@ fixture server, and the variables and helper above.
   printf '%s' "${OPML}" | feedwatch import --no-validate -; echo "exit=$?"
   ```
 
-- **Expected:** the first exits 64 with a message that shows `import
---no-validate -`. The second exits 0 with `"added":1`. The log shows no request.
+- **Expected:** both exit 0. The first prints `"added":1` and the second
+  `"skipped":1`. The log shows no request.
 
 ### Module: Hints (HINT)
 
